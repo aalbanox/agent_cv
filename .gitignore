@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+# Entorno local (NUNCA subir a GitHub)
+.env
+*.env
+backend/.env
