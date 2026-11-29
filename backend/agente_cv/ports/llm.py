@@ -4,6 +4,11 @@ from pydantic import BaseModel
 
 T = TypeVar("T", bound=BaseModel)
 
+
+class InvalidLLMResponse(RuntimeError):
+    """Un proveedor respondió, pero su contenido no cumple el esquema solicitado."""
+
+
 class LLMPort(ABC):
     """
     Puerto abstracto para interacción con Modelos de Lenguaje (LLM).

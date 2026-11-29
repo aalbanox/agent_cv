@@ -1,13 +1,115 @@
-* {
+@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap');
+
+:root {
+  --bg-white: #ffffff;
+  --bg-paper: #f6f5f1;
+  --bg-subtle: #fafaf8;
+  --ink-primary: #18181b;
+  --ink-secondary: #52525b;
+  --ink-muted: #71717a;
+  --border-light: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --accent-forest: #1b4332;
+  --accent-forest-bg: #eef5f1;
+  --error-text: #991b1b;
+  --error-bg: #fef2f2;
+  --error-border: #fecaca;
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif: 'Instrument Serif', Georgia, serif;
+}
+
+*,
+*::before,
+*::after {
   box-sizing: border-box;
-  margin: 0;
-  padding: 0;
 }
 
 body {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background-color: #f8fafc;
-  color: #0f172a;
+  margin: 0;
+  font-family: var(--font-sans);
+  background-color: var(--bg-paper);
+  color: var(--ink-primary);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+}
+
+.app-topbar {
+  min-height: 76px;
+  padding: 0 6.5%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  background-color: var(--bg-white);
+  border-bottom: 1px solid var(--border-light);
+}
+
+.app-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-primary);
+  text-decoration: none;
+}
+
+.app-brand-mark {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--ink-primary);
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  background-color: var(--bg-white);
+}
+
+.app-brand-name {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.app-account {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+
+.app-account-email {
+  max-width: 240px;
+  overflow: hidden;
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-logout {
+  padding: 7px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-secondary);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.app-logout:hover {
+  color: var(--ink-primary);
+  text-decoration: underline;
+}
+
+@media (max-width: 680px) {
+  .app-topbar {
+    min-height: 66px;
+    padding: 0 20px;
+  }
+
+  .app-account {
+    gap: 12px;
+  }
+
+  .app-account-email {
+    display: none;
+  }
 }

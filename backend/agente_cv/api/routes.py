@@ -1,70 +1,163 @@
 import asyncio
+from collections import defaultdict, deque
+import hmac
 import json
-from fastapi import APIRouter, Depends
-from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+import logging
+import os
+import time
 from typing import AsyncGenerator
 
-# Importamos tus clases reales
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field, field_validator
+
 from agente_cv.adapters.llm_adapter import LLMAdapter
-from agente_cv.services.orchestrator import OrchestratorService
+from agente_cv.ports.llm import LLMPort
+from agente_cv.schemas.analysis import IdiomaDocumento
+from agente_cv.schemas.rewriting import ModoRigor
+from agente_cv.services.pipeline import AdaptationPipelineService
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-# Dependencia para inyectar el adaptador y el orquestador
-def get_orquestador() -> OrchestratorService:
-    return OrchestratorService(LLMAdapter())
+RATE_LIMIT_MAX_REQUESTS = 10
+RATE_LIMIT_WINDOW_SECONDS = 60.0
 
-# Esquema de ejemplo para la petición del frontend
+
+class InMemoryRateLimiter:
+    """Limitador simple por ventana deslizante en memoria (429)."""
+
+    def __init__(
+        self,
+        max_requests: int = RATE_LIMIT_MAX_REQUESTS,
+        window_seconds: float = RATE_LIMIT_WINDOW_SECONDS,
+    ):
+        self.max_requests = max_requests
+        self.window_seconds = window_seconds
+        self._hits: dict[str, deque[float]] = defaultdict(deque)
+
+    def check(self, key: str) -> None:
+        now = time.monotonic()
+        bucket = self._hits[key]
+        cutoff = now - self.window_seconds
+        while bucket and bucket[0] <= cutoff:
+            bucket.popleft()
+        if len(bucket) >= self.max_requests:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Límite de solicitudes excedido. Intenta de nuevo en unos segundos.",
+            )
+        bucket.append(now)
+
+
+rate_limiter = InMemoryRateLimiter()
+
+
+def get_llm() -> LLMPort:
+    return LLMAdapter()
+
+
+def get_pipeline(llm: LLMPort = Depends(get_llm)) -> AdaptationPipelineService:
+    return AdaptationPipelineService(llm)
+
+
+def verify_access_and_rate_limit(
+    request: Request,
+    authorization: str | None = Header(default=None),
+) -> None:
+    expected_token = os.getenv("API_ACCESS_TOKEN", "").strip()
+    if expected_token:
+        if not authorization or not authorization.startswith("Bearer "):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Se requiere token Bearer válido.",
+            )
+        provided = authorization.removeprefix("Bearer ").strip()
+        if not hmac.compare_digest(provided, expected_token):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Token de acceso inválido.",
+            )
+
+    client_ip = request.client.host if request.client else "unknown"
+    rate_limiter.check(client_ip)
+
+
 class PeticionAdaptacion(BaseModel):
-    cv_texto: str
-    oferta_texto: str
+    cv_texto: str = Field(..., min_length=1, max_length=300_000)
+    oferta_texto: str = Field(..., min_length=1, max_length=100_000)
+    rigor: ModoRigor = "moderado"
+    idioma: IdiomaDocumento = "es"
+
+    @field_validator("cv_texto", "oferta_texto")
+    @classmethod
+    def validar_no_vacio(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("El texto de CV y oferta no puede estar vacío.")
+        return cleaned
+
+
+@router.get("/api/health")
+def health_check() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+def _sse_event(payload: dict) -> str:
+    return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
 
 @router.post("/api/adaptar")
 async def adaptar_cv(
-    peticion: PeticionAdaptacion, 
-    orquestador: OrchestratorService = Depends(get_orquestador)
-):
-    """
-    Endpoint principal (T17) que usa SSE para enviar progreso en tiempo real.
-    """
+    peticion: PeticionAdaptacion,
+    _: None = Depends(verify_access_and_rate_limit),
+    pipeline: AdaptationPipelineService = Depends(get_pipeline),
+) -> StreamingResponse:
+    """Endpoint SSE (T17) que ejecuta análisis, reescritura y verificación."""
+
     async def generador_eventos() -> AsyncGenerator[str, None]:
+        queue: asyncio.Queue[dict | None] = asyncio.Queue()
+
+        async def on_progress(stage: str, message: str) -> None:
+            await queue.put({"status": stage, "message": message})
+
+        async def run_pipeline() -> None:
+            try:
+                await queue.put({"status": "iniciando", "message": "Recibiendo solicitud..."})
+                resultado = await pipeline.run(
+                    cv_texto=peticion.cv_texto,
+                    oferta_texto=peticion.oferta_texto,
+                    rigor=peticion.rigor,
+                    idioma=peticion.idioma,
+                    on_progress=on_progress,
+                )
+                await queue.put(
+                    {
+                        "status": "completado",
+                        "resultado": resultado.model_dump(),
+                    }
+                )
+            except Exception as exc:
+                logger.exception("Error ejecutando pipeline SSE: %s", type(exc).__name__)
+                await queue.put(
+                    {
+                        "status": "error",
+                        "message": "No se pudo completar la adaptación del CV.",
+                    }
+                )
+            finally:
+                await queue.put(None)
+
+        task = asyncio.create_task(run_pipeline())
         try:
-            # 1. Enviar estado inicial
-            yield f"data: {json.dumps({'status': 'iniciando', 'message': 'Recibiendo datos...'})}\n\n"
-            await asyncio.sleep(0.5) # Simulamos un pequeño retraso de procesamiento local
-
-            # 2. Aquí llamarías a los parsers de tus compañeros (Nuñez/Valencia)
-            yield f"data: {json.dumps({'status': 'parsing', 'message': 'Extrayendo texto de CV y oferta...'})}\n\n"
-            
-            # 3. Definir las tareas para el LLM (Reescritura)
-            # (Esto es un ejemplo simplificado, aquí usarías tus esquemas Pydantic reales)
-            class SeccionReescrita(BaseModel):
-                seccion: str
-                contenido_nuevo: str
-
-            tareas_llm = [
-                {
-                    "prompt": f"Reescribe la sección de experiencia para esta oferta: {peticion.oferta_texto}",
-                    "esquema": SeccionReescrita,
-                    "system_instruction": "Eres un experto en RRHH."
-                },
-                {
-                    "prompt": f"Reescribe la sección de educación para esta oferta: {peticion.oferta_texto}",
-                    "esquema": SeccionReescrita,
-                    "system_instruction": "Eres un experto en RRHH."
-                }
-            ]
-
-            # 4. Ejecutar el orquestador en paralelo
-            yield f"data: {json.dumps({'status': 'procesando', 'message': 'La IA está reescribiendo las secciones en paralelo...'})}\n\n"
-            
-            resultados = await orquestador.procesar_en_paralelo(tareas_llm)
-
-            # 5. Enviar los resultados finales
-            yield f"data: {json.dumps({'status': 'completado', 'resultados': resultados})}\n\n"
-
-        except Exception as e:
-            yield f"data: {json.dumps({'status': 'error', 'message': str(e)})}\n\n"
+            while True:
+                item = await queue.get()
+                if item is None:
+                    break
+                yield _sse_event(item)
+        finally:
+            if not task.done():
+                task.cancel()
 
     return StreamingResponse(generador_eventos(), media_type="text/event-stream")

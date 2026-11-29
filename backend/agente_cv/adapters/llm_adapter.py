@@ -1,69 +1,159 @@
-import os
 import json
-from typing import Type, TypeVar, Dict, Any, Optional
-from pydantic import BaseModel
-from google import genai
-from google.genai import types
-from groq import Groq
+import logging
+import os
+from typing import Any, Optional, Type, TypeVar
+from pydantic import BaseModel, ValidationError
 
-from agente_cv.ports.llm import LLMPort
+from agente_cv.ports.llm import InvalidLLMResponse, LLMPort
+
+logger = logging.getLogger(__name__)
 
 T = TypeVar("T", bound=BaseModel)
 
+
 class LLMAdapter(LLMPort):
-    """
-    Adaptador de LLM que utiliza Groq como principal (rápido)
-    y Gemini como respaldo (fallback).
-    """
+    """Adaptador de LLM con Gemini como proveedor principal y Groq como respaldo (T06)."""
 
-    def __init__(self):
-        self.gemini_api_key = os.getenv("GEMINI_API_KEY")
-        self.groq_api_key = os.getenv("GROQ_API_KEY")
+    def __init__(
+        self,
+        *,
+        gemini_api_key: Optional[str] = None,
+        groq_api_key: Optional[str] = None,
+        gemini_model: Optional[str] = None,
+        groq_model: Optional[str] = None,
+        client_gemini: Any = None,
+        client_groq: Any = None,
+    ):
+        self.gemini_api_key = (
+            gemini_api_key if gemini_api_key is not None else os.getenv("GEMINI_API_KEY")
+        )
+        self.groq_api_key = (
+            groq_api_key if groq_api_key is not None else os.getenv("GROQ_API_KEY")
+        )
+        self.gemini_model = gemini_model or os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+        self.groq_model = groq_model or os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 
-        self.client_gemini = genai.Client(api_key=self.gemini_api_key) if self.gemini_api_key else None
-        self.client_groq = Groq(api_key=self.groq_api_key) if self.groq_api_key else None
+        self.client_gemini = client_gemini
+        if self.client_gemini is None and self.gemini_api_key:
+            from google import genai
+
+            self.client_gemini = genai.Client(api_key=self.gemini_api_key)
+
+        self.client_groq = client_groq
+        if self.client_groq is None and self.groq_api_key:
+            from groq import Groq
+
+            self.client_groq = Groq(api_key=self.groq_api_key)
 
     def generar(
-        self, 
-        prompt: str, 
-        esquema: Type[T], 
-        system_instruction: Optional[str] = None
-    ) -> Dict[str, Any]:
-        
-        # 1. Intentar con Groq (Modelo Principal por ahora)
-        if self.client_groq:
-            try:
-                json_schema_prompt = (
-                    f"{system_instruction or ''}\n\n"
-                    f"Responde EXCLUSIVAMENTE en formato JSON que cumpla con este esquema Pydantic: "
-                    f"{esquema.model_json_schema()}\n\n"
-                    f"Prompt: {prompt}"
-                )
-                chat_completion = self.client_groq.chat.completions.create(
-                    messages=[{"role": "user", "content": json_schema_prompt}],
-                    model="openai/gpt-oss-120b",  # <--- MODELO CAMBIADO AQUÍ
-                    response_format={"type": "json_object"}
-                )
-                content = chat_completion.choices[0].message.content
-                return json.loads(content)
-            except Exception as e:
-                print(f"[LLMAdapter] Falló Groq, pasando a respaldo Gemini: {repr(e)}")
+        self,
+        prompt: str,
+        esquema: Type[T],
+        system_instruction: Optional[str] = None,
+    ) -> dict[str, Any]:
+        if not self.client_gemini and not self.client_groq:
+            raise ValueError(
+                "No se han configurado proveedores LLM (GEMINI_API_KEY o GROQ_API_KEY)."
+            )
 
-        # 2. Respaldo (Fallback) con Gemini
-        if self.client_gemini:
-            try:
-                config = types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    response_schema=esquema,
-                    system_instruction=system_instruction
-                )
-                response = self.client_gemini.models.generate_content(
-                    model="gemini-2.5-flash",  # <--- Modelo estándar de Gemini
-                    contents=prompt,
-                    config=config
-                )
-                return json.loads(response.text)
-            except Exception as e:
-                raise RuntimeError(f"[LLMAdapter] Fallaron tanto Groq como Gemini: {repr(e)}")
+        errores: list[str] = []
+        respuestas_invalidas: list[InvalidLLMResponse] = []
 
-        raise ValueError("[LLMAdapter] No se han configurado API keys para Gemini ni para Groq.")
+        if self.client_gemini is not None:
+            try:
+                raw_text = self._generar_con_gemini(prompt, esquema, system_instruction)
+                return self._parse_and_validate(raw_text, esquema)
+            except InvalidLLMResponse as exc:
+                logger.warning("Respuesta inválida del proveedor Gemini.")
+                respuestas_invalidas.append(exc)
+                errores.append("Gemini: respuesta inválida")
+            except Exception as exc:
+                logger.warning("Fallo en proveedor principal Gemini: %s", type(exc).__name__)
+                errores.append(f"Gemini: {type(exc).__name__}")
+
+        if self.client_groq is not None:
+            try:
+                raw_text = self._generar_con_groq(prompt, esquema, system_instruction)
+                return self._parse_and_validate(raw_text, esquema)
+            except InvalidLLMResponse as exc:
+                logger.warning("Respuesta inválida del proveedor Groq.")
+                respuestas_invalidas.append(exc)
+                errores.append("Groq: respuesta inválida")
+            except Exception as exc:
+                logger.warning("Fallo en proveedor de respaldo Groq: %s", type(exc).__name__)
+                errores.append(f"Groq: {type(exc).__name__}")
+
+        if respuestas_invalidas:
+            raise InvalidLLMResponse(
+                "Los proveedores LLM devolvieron respuestas que no cumplen el esquema."
+            ) from respuestas_invalidas[-1]
+        raise RuntimeError(
+            "Todos los proveedores LLM fallaron (" + "; ".join(errores) + ")."
+        )
+
+    def _generar_con_gemini(
+        self,
+        prompt: str,
+        esquema: Type[T],
+        system_instruction: Optional[str],
+    ) -> str:
+        try:
+            from google.genai import types
+
+            config: Any = types.GenerateContentConfig(
+                response_mime_type="application/json",
+                response_schema=esquema,
+                system_instruction=system_instruction,
+            )
+        except ImportError:
+            config = {
+                "response_mime_type": "application/json",
+                "response_schema": esquema,
+                "system_instruction": system_instruction,
+            }
+
+        response = self.client_gemini.models.generate_content(
+            model=self.gemini_model,
+            contents=prompt,
+            config=config,
+        )
+        return response.text
+
+    def _generar_con_groq(
+        self,
+        prompt: str,
+        esquema: Type[T],
+        system_instruction: Optional[str],
+    ) -> str:
+        schema_json = json.dumps(esquema.model_json_schema(), ensure_ascii=False)
+        messages = []
+        if system_instruction:
+            messages.append({"role": "system", "content": system_instruction})
+        messages.append(
+            {
+                "role": "user",
+                "content": (
+                    "Responde EXCLUSIVAMENTE con un objeto JSON válido que cumpla este "
+                    f"esquema JSON:\n{schema_json}\n\nSolicitud:\n{prompt}"
+                ),
+            }
+        )
+        chat_completion = self.client_groq.chat.completions.create(
+            messages=messages,
+            model=self.groq_model,
+            response_format={"type": "json_object"},
+        )
+        return chat_completion.choices[0].message.content
+
+    @staticmethod
+    def _parse_and_validate(raw_text: str, esquema: Type[T]) -> dict[str, Any]:
+        if not raw_text or not isinstance(raw_text, str):
+            raise InvalidLLMResponse("La respuesta del LLM está vacía.")
+        try:
+            data = json.loads(raw_text)
+            validated = esquema.model_validate(data)
+        except (json.JSONDecodeError, ValidationError, TypeError) as exc:
+            raise InvalidLLMResponse(
+                f"La respuesta del LLM no cumple el esquema {esquema.__name__}."
+            ) from exc
+        return validated.model_dump()

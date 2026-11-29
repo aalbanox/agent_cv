@@ -1,0 +1,191 @@
+import asyncio
+from collections.abc import Awaitable, Callable
+from pydantic import BaseModel, Field
+
+from agente_cv.ports.llm import LLMPort
+from agente_cv.schemas.analysis import (
+    CVAnalisisInput,
+    CVAnalizado,
+    IdiomaDocumento,
+    OfertaAnalizada,
+    OfertaInput,
+)
+from agente_cv.schemas.rewriting import ModoRigor, ReescrituraInput
+from agente_cv.schemas.verification import CambioVerificado, VerificacionInput
+from agente_cv.services.analyzers import CVAnalyzer, OfferAnalyzer
+from agente_cv.services.rewriter import SectionRewriter
+from agente_cv.services.verifier import ChangeVerifier
+
+ProgressCallback = Callable[[str, str], Awaitable[None]]
+
+
+class CambioAdaptacionSalida(BaseModel):
+    """Cambio verificado listo para consumo de API y UI."""
+
+    id: str
+    seccion: str
+    texto_original: str
+    texto_propuesto: str
+    fuente: str
+    motivo: str = ""
+    nivel_fidelidad: int = Field(..., ge=0, le=3)
+    reintentos: int = Field(..., ge=0, le=2)
+    estado: str
+    razon_verificacion: str = ""
+
+
+class ResultadoPipelineAdaptacion(BaseModel):
+    """Salida consolidada del flujo de análisis, reescritura y verificación."""
+
+    puesto_detectado: str = ""
+    empresa_detectada: str = ""
+    oferta: OfertaAnalizada
+    cv: CVAnalizado
+    cambios: list[CambioAdaptacionSalida] = Field(default_factory=list)
+    advertencias: list[str] = Field(default_factory=list)
+    total_propuestos: int = 0
+    total_bloqueados: int = 0
+    total_reintentos: int = 0
+
+
+class AdaptationPipelineService:
+    """Coordina T07 -> T12 -> T13 usando únicamente LLMPort."""
+
+    def __init__(self, llm: LLMPort):
+        self.offer_analyzer = OfferAnalyzer(llm)
+        self.cv_analyzer = CVAnalyzer(llm)
+        self.rewriter = SectionRewriter(llm)
+        self.verifier = ChangeVerifier(llm)
+
+    def run_sync(
+        self,
+        *,
+        cv_texto: str,
+        oferta_texto: str,
+        rigor: ModoRigor = "moderado",
+        idioma: IdiomaDocumento = "es",
+    ) -> ResultadoPipelineAdaptacion:
+        oferta_analizada = self.offer_analyzer.analyze(OfertaInput(texto=oferta_texto))
+        cv_analizado = self.cv_analyzer.analyze(CVAnalisisInput(texto_enmascarado=cv_texto))
+        return self._finish_pipeline(
+            cv_texto=cv_texto,
+            oferta_analizada=oferta_analizada,
+            cv_analizado=cv_analizado,
+            rigor=rigor,
+            idioma=idioma,
+        )
+
+    async def run(
+        self,
+        *,
+        cv_texto: str,
+        oferta_texto: str,
+        rigor: ModoRigor = "moderado",
+        idioma: IdiomaDocumento = "es",
+        on_progress: ProgressCallback | None = None,
+    ) -> ResultadoPipelineAdaptacion:
+        if on_progress:
+            await on_progress("analizando", "Analizando oferta laboral y estructura del CV...")
+
+        oferta_task = asyncio.to_thread(
+            self.offer_analyzer.analyze, OfertaInput(texto=oferta_texto)
+        )
+        cv_task = asyncio.to_thread(
+            self.cv_analyzer.analyze, CVAnalisisInput(texto_enmascarado=cv_texto)
+        )
+        oferta_analizada, cv_analizado = await asyncio.gather(oferta_task, cv_task)
+
+        if on_progress:
+            await on_progress("reescribiendo", "Generando propuestas por sección con trazabilidad...")
+
+        reescritura = await asyncio.to_thread(
+            self.rewriter.rewrite,
+            ReescrituraInput(
+                texto_enmascarado=cv_texto,
+                cv_analizado=cv_analizado,
+                oferta_analizada=oferta_analizada,
+                idioma=idioma,
+                rigor=rigor,
+            ),
+        )
+
+        if on_progress:
+            await on_progress("verificando", "Verificando fidelidad de cada cambio propuesto...")
+
+        verificacion = await asyncio.to_thread(
+            self.verifier.verify_all,
+            VerificacionInput(
+                texto_enmascarado=cv_texto,
+                cv_analizado=cv_analizado,
+                cambios=reescritura.cambios,
+                rigor=rigor,
+            ),
+        )
+
+        return _build_result(oferta_analizada, cv_analizado, reescritura.advertencias, verificacion)
+
+    def _finish_pipeline(
+        self,
+        *,
+        cv_texto: str,
+        oferta_analizada: OfertaAnalizada,
+        cv_analizado: CVAnalizado,
+        rigor: ModoRigor,
+        idioma: IdiomaDocumento,
+    ) -> ResultadoPipelineAdaptacion:
+        reescritura = self.rewriter.rewrite(
+            ReescrituraInput(
+                texto_enmascarado=cv_texto,
+                cv_analizado=cv_analizado,
+                oferta_analizada=oferta_analizada,
+                idioma=idioma,
+                rigor=rigor,
+            )
+        )
+        verificacion = self.verifier.verify_all(
+            VerificacionInput(
+                texto_enmascarado=cv_texto,
+                cv_analizado=cv_analizado,
+                cambios=reescritura.cambios,
+                rigor=rigor,
+            )
+        )
+        return _build_result(oferta_analizada, cv_analizado, reescritura.advertencias, verificacion)
+
+
+def _build_result(
+    oferta_analizada: OfertaAnalizada,
+    cv_analizado: CVAnalizado,
+    advertencias: list[str],
+    verificacion,
+) -> ResultadoPipelineAdaptacion:
+    cambios_salida = [
+        _to_output_change(idx, cambio)
+        for idx, cambio in enumerate(verificacion.cambios, start=1)
+    ]
+    return ResultadoPipelineAdaptacion(
+        puesto_detectado=oferta_analizada.puesto or "Perfil Objetivo",
+        empresa_detectada=oferta_analizada.empresa,
+        oferta=oferta_analizada,
+        cv=cv_analizado,
+        cambios=cambios_salida,
+        advertencias=advertencias,
+        total_propuestos=verificacion.total_propuestos,
+        total_bloqueados=verificacion.total_bloqueados,
+        total_reintentos=verificacion.total_reintentos,
+    )
+
+
+def _to_output_change(index: int, cambio: CambioVerificado) -> CambioAdaptacionSalida:
+    return CambioAdaptacionSalida(
+        id=f"cambio-{index}",
+        seccion=cambio.seccion,
+        texto_original=cambio.texto_original,
+        texto_propuesto=cambio.texto_propuesto,
+        fuente=cambio.fuente,
+        motivo=cambio.motivo,
+        nivel_fidelidad=cambio.nivel_fidelidad,
+        reintentos=cambio.reintentos,
+        estado=cambio.estado,
+        razon_verificacion=cambio.razon_verificacion,
+    )
