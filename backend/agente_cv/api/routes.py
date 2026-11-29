@@ -12,6 +12,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
 from agente_cv.adapters.llm_adapter import LLMAdapter
+from agente_cv.adapters.masker import RegexMasker
 from agente_cv.ports.llm import LLMPort
 from agente_cv.schemas.analysis import IdiomaDocumento
 from agente_cv.schemas.rewriting import ModoRigor
@@ -59,7 +60,8 @@ def get_llm() -> LLMPort:
 
 
 def get_pipeline(llm: LLMPort = Depends(get_llm)) -> AdaptationPipelineService:
-    return AdaptationPipelineService(llm)
+    masker = RegexMasker()
+    return AdaptationPipelineService(llm, masker)
 
 
 def verify_access_and_rate_limit(

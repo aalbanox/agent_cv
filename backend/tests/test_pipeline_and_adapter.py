@@ -288,6 +288,83 @@ class TestAdaptationPipeline(unittest.TestCase):
         self.assertEqual(resultado.total_bloqueados, 0)
         self.assertEqual(resultado.cambios[0].estado, "propuesto")
 
+    def test_pipeline_no_envia_datos_personales_originales_al_llm(self):
+
+        datos = [
+            "Juan Perez",
+            "juan@gmail.com",
+            "12345678",
+            "987654321",
+        ]
+
+        cv = (
+            "Nombre: Juan Perez\n"
+            "Correo: juan@gmail.com\n"
+            "DNI: 12345678\n"
+            "Telefono: 987654321\n"
+            "Experiencia\n"
+            "Apoyo en APIs con Python."
+        )
+
+        prompts = []
+
+        def handler(prompt, esquema, _):
+            prompts.append(prompt)
+
+            for dato in datos:
+                self.assertNotIn(dato, prompt)
+
+            nombre = esquema.__name__
+
+            if nombre == "OfertaAnalizada":
+                return {"puesto": "Desarrollador Python", "empresa": "Acme"}
+
+            if nombre == "CVAnalizado":
+                return {
+                    "secciones": [
+                        {
+                            "nombre": "experiencia",
+                            "contenido": "Apoyo en APIs con Python.",
+                            "elementos": ["Apoyo en APIs con Python."],
+                        }
+                    ],
+                    "evidencias_verificables": [
+                     "[PERSONA_1]",
+                    "[EMAIL_1]",
+                    "[DNI_1]",
+                    "[TELEFONO_1]",
+                    "Apoyo en APIs con Python.",
+                ],
+                }
+            if nombre == "ReescrituraSeccionOutput":
+                return {"cambios": []}
+
+            if nombre == "EvaluacionFidelidadLLM":
+                return {
+                "nivel_fidelidad": 0,
+                "es_fiel": True,
+                "razon": "Sin cambios.",
+                "afirmaciones_no_respaldadas": [],
+    }
+
+            raise AssertionError(f"Esquema inesperado: {nombre}")
+
+        pipeline = AdaptationPipelineService(_StubLLMPort(handler))
+
+        asyncio.run(
+            pipeline.run(
+                cv_texto=cv,
+                oferta_texto="Buscamos desarrollador Python.",
+            )
+        )
+
+        texto = "\n".join(prompts)
+
+        self.assertIn("[PERSONA_1]", texto)
+        self.assertIn("[EMAIL_1]", texto)
+        self.assertIn("[DNI_1]", texto)
+        self.assertIn("[TELEFONO_1]", texto)
+
     def test_pipeline_sync_devuelve_contrato_unificado(self):
         def handler(prompt, esquema, _):
             name = esquema.__name__

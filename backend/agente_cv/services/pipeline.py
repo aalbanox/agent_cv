@@ -3,6 +3,8 @@ from collections.abc import Awaitable, Callable
 from pydantic import BaseModel, Field
 
 from agente_cv.ports.llm import LLMPort
+from agente_cv.adapters.masker import RegexMasker
+from agente_cv.ports.masker import MaskerPort
 from agente_cv.schemas.analysis import (
     CVAnalisisInput,
     CVAnalizado,
@@ -51,29 +53,45 @@ class ResultadoPipelineAdaptacion(BaseModel):
 class AdaptationPipelineService:
     """Coordina T07 -> T12 -> T13 usando únicamente LLMPort."""
 
-    def __init__(self, llm: LLMPort):
+    def __init__(self,llm: LLMPort,masker: MaskerPort | None = None,):
+        self.masker = masker if masker is not None else RegexMasker()
+
         self.offer_analyzer = OfferAnalyzer(llm)
         self.cv_analyzer = CVAnalyzer(llm)
         self.rewriter = SectionRewriter(llm)
         self.verifier = ChangeVerifier(llm)
 
+
+
     def run_sync(
-        self,
-        *,
-        cv_texto: str,
-        oferta_texto: str,
-        rigor: ModoRigor = "moderado",
-        idioma: IdiomaDocumento = "es",
+            self,
+            *,
+            cv_texto: str,
+            oferta_texto: str,
+            rigor: ModoRigor = "moderado",
+            idioma: IdiomaDocumento = "es",
     ) -> ResultadoPipelineAdaptacion:
-        oferta_analizada = self.offer_analyzer.analyze(OfertaInput(texto=oferta_texto))
-        cv_analizado = self.cv_analyzer.analyze(CVAnalisisInput(texto_enmascarado=cv_texto))
-        return self._finish_pipeline(
-            cv_texto=cv_texto,
+
+        enmascarado = self.masker.mask(cv_texto)
+        cv_enmascarado = enmascarado.texto_enmascarado
+
+        oferta_analizada = self.offer_analyzer.analyze(
+            OfertaInput(texto=oferta_texto)
+        )
+
+        cv_analizado = self.cv_analyzer.analyze(
+            CVAnalisisInput(texto_enmascarado=cv_enmascarado)
+        )
+
+        resultado = self._finish_pipeline(
+            cv_texto=cv_enmascarado,
             oferta_analizada=oferta_analizada,
             cv_analizado=cv_analizado,
             rigor=rigor,
             idioma=idioma,
         )
+
+        return self._restore_result(resultado, enmascarado.mapa)
 
     async def run(
         self,
@@ -84,6 +102,8 @@ class AdaptationPipelineService:
         idioma: IdiomaDocumento = "es",
         on_progress: ProgressCallback | None = None,
     ) -> ResultadoPipelineAdaptacion:
+        enmascarado = self.masker.mask(cv_texto)
+        cv_enmascarado = enmascarado.texto_enmascarado
         if on_progress:
             await on_progress("analizando", "Analizando oferta laboral y estructura del CV...")
 
@@ -91,7 +111,7 @@ class AdaptationPipelineService:
             self.offer_analyzer.analyze, OfertaInput(texto=oferta_texto)
         )
         cv_task = asyncio.to_thread(
-            self.cv_analyzer.analyze, CVAnalisisInput(texto_enmascarado=cv_texto)
+            self.cv_analyzer.analyze,CVAnalisisInput(texto_enmascarado=cv_enmascarado)
         )
         oferta_analizada, cv_analizado = await asyncio.gather(oferta_task, cv_task)
 
@@ -101,7 +121,7 @@ class AdaptationPipelineService:
         reescritura = await asyncio.to_thread(
             self.rewriter.rewrite,
             ReescrituraInput(
-                texto_enmascarado=cv_texto,
+                texto_enmascarado=cv_enmascarado,
                 cv_analizado=cv_analizado,
                 oferta_analizada=oferta_analizada,
                 idioma=idioma,
@@ -115,15 +135,21 @@ class AdaptationPipelineService:
         verificacion = await asyncio.to_thread(
             self.verifier.verify_all,
             VerificacionInput(
-                texto_enmascarado=cv_texto,
+                texto_enmascarado=cv_enmascarado,
                 cv_analizado=cv_analizado,
                 cambios=reescritura.cambios,
                 rigor=rigor,
             ),
         )
 
-        return _build_result(oferta_analizada, cv_analizado, reescritura.advertencias, verificacion)
+        resultado = _build_result(
+            oferta_analizada,
+            cv_analizado,
+            reescritura.advertencias,
+            verificacion,
+        )
 
+        return self._restore_result(resultado, enmascarado.mapa)
     def _finish_pipeline(
         self,
         *,
@@ -152,6 +178,32 @@ class AdaptationPipelineService:
         )
         return _build_result(oferta_analizada, cv_analizado, reescritura.advertencias, verificacion)
 
+    def _restore_result(
+        self,
+        resultado: ResultadoPipelineAdaptacion,
+        mapa: dict[str, str],
+    ) -> ResultadoPipelineAdaptacion:
+
+        datos = resultado.model_dump()
+
+        def restaurar_valores(valor):
+            if isinstance(valor, str):
+                return self.masker.restore(valor, mapa)
+
+            if isinstance(valor, list):
+                return [restaurar_valores(item) for item in valor]
+
+            if isinstance(valor, dict):
+                return {
+                    clave: restaurar_valores(item)
+                    for clave, item in valor.items()
+                }
+
+            return valor
+
+        datos_restaurados = restaurar_valores(datos)
+
+        return ResultadoPipelineAdaptacion.model_validate(datos_restaurados)
 
 def _build_result(
     oferta_analizada: OfertaAnalizada,
