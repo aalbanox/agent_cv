@@ -11,6 +11,36 @@ logger = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)
 
 
+def _contexto_error(exc: Exception) -> str:
+    contexto = []
+    codigo = getattr(exc, "status_code", None)
+    if not isinstance(codigo, int):
+        codigo = getattr(exc, "code", None)
+    if isinstance(codigo, int):
+        contexto.append(f"HTTP {codigo}")
+
+    estado = getattr(exc, "status", None)
+    if isinstance(estado, str) and estado:
+        contexto.append(f"estado {estado}")
+
+    if isinstance(exc, ValidationError):
+        errores = exc.errors(include_input=False)
+        campos = sorted(
+            {
+                ".".join(str(parte) for parte in error["loc"])
+                for error in errores
+                if error.get("loc")
+            }
+        )
+        tipos = sorted({error["type"] for error in errores if error.get("type")})
+        if campos:
+            contexto.append("campos " + ", ".join(campos))
+        if tipos:
+            contexto.append("validación " + ", ".join(tipos))
+
+    return "; ".join(contexto) if contexto else "sin código o estado disponible"
+
+
 class LLMAdapter(LLMPort):
     """Adaptador de LLM con Gemini como proveedor principal y Groq como respaldo (T06)."""
 
@@ -68,7 +98,11 @@ class LLMAdapter(LLMPort):
                 respuestas_invalidas.append(exc)
                 errores.append("Gemini: respuesta inválida")
             except Exception as exc:
-                logger.warning("Fallo en proveedor principal Gemini: %s", type(exc).__name__)
+                logger.warning(
+                    "Fallo en proveedor principal Gemini: %s (%s)",
+                    type(exc).__name__,
+                    _contexto_error(exc),
+                )
                 errores.append(f"Gemini: {type(exc).__name__}")
 
         if self.client_groq is not None:
@@ -80,7 +114,11 @@ class LLMAdapter(LLMPort):
                 respuestas_invalidas.append(exc)
                 errores.append("Groq: respuesta inválida")
             except Exception as exc:
-                logger.warning("Fallo en proveedor de respaldo Groq: %s", type(exc).__name__)
+                logger.warning(
+                    "Fallo en proveedor de respaldo Groq: %s (%s)",
+                    type(exc).__name__,
+                    _contexto_error(exc),
+                )
                 errores.append(f"Groq: {type(exc).__name__}")
 
         if respuestas_invalidas:

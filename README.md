@@ -42,8 +42,8 @@ ruta se usa localmente para el seguimiento del equipo.
 
 1. `OfferAnalyzer`: extrae puesto, empresa, idioma, requisitos obligatorios y
    deseables, palabras clave ATS y responsabilidades.
-2. `CVAnalyzer`: analiza texto del CV que **ya debe venir enmascarado** y devuelve
-   perfil, secciones, habilidades y evidencias.
+2. `CVAnalyzer`: analiza el texto que el pipeline ya pasó por `RegexMasker` y
+   devuelve perfil, secciones, habilidades y evidencias.
 3. `SectionRewriter`: propone cambios con fragmento original exacto y fuente.
    Descarta fragmentos inexistentes, ambiguos, solapados o que eliminen marcadores
    de privacidad.
@@ -56,10 +56,11 @@ Los contratos de entrada y salida se validan con Pydantic. Las llamadas usan
 claves no se almacenan en el código. Los prompts de análisis, reescritura,
 verificación y corrección están en `backend/agente_cv/services/prompts/`.
 
-El puerto `MaskerPort` está definido, pero la implementación del enmascarador
-corresponde a su módulo y aún debe integrarse. El endpoint de adaptación espera
-texto previamente enmascarado; no debe enviarse un CV con datos personales sin
-pasar antes por ese módulo.
+`RegexMasker` está integrado en el pipeline antes de las llamadas al LLM. Detecta
+correos, algunos teléfonos peruanos, DNI de ocho dígitos y nombres precedidos por
+etiquetas como `Nombre:`. Es una protección parcial basada en patrones, no una
+garantía de anonimización; puede dejar datos personales sin detectar. La API actual
+recibe texto JSON, no archivos PDF/DOCX.
 
 ### API disponible
 
@@ -74,18 +75,21 @@ si está vacío, el endpoint no exige autenticación. Esto no sustituye la
 autenticación de usuarios, que todavía no está integrada en el backend. El límite
 en memoria tampoco coordina varias instancias del servicio.
 
-El pipeline no persiste todavía el resultado de la adaptación ni está conectado al
-flujo de carga actual del frontend.
+El endpoint no persiste el resultado, CV ni decisiones, y todavía no está conectado
+al flujo de carga del frontend. El contrato de `backend/CONTRATO_API_V1.md` describe
+funcionalidades acordadas, no rutas ya implementadas.
 
 ### Datos y documentos
 
-Hay modelos SQLAlchemy y una migración Alembic para SQLite local o PostgreSQL.
-El parser admite documentos PDF y DOCX con límites de tamaño y complejidad. El
-exportador genera PDF y DOCX. La lógica de exportación aplica cambios aprobados y
-conserva la versión enmascarada en la persistencia.
+Hay modelos SQLAlchemy, repositorio, parser PDF/DOCX, exportador PDF/DOCX y una
+migración Alembic inicial. El parser y exportador tienen pruebas locales, pero no
+están conectados a las rutas actuales de adaptación. La API no ofrece todavía carga
+de CV, autenticación de usuarios, decisiones persistidas ni exportación aprobada.
+La base de datos no está integrada en el flujo actual de `/api/adaptar`.
 
-Estos componentes cuentan con pruebas locales, pero no se ha verificado una
-integración en vivo con PostgreSQL, Neon, Render ni Cloudflare Pages.
+No se ha verificado PostgreSQL en vivo, Neon, Render ni Cloudflare Pages. El
+contrato v1 exige cifrar el archivo original y el mapa reversible; ese ciclo de
+almacenamiento y restauración aún no está implementado en la API activa.
 
 ## Requisitos
 
@@ -119,14 +123,16 @@ Edita `backend/.env` y añade las claves necesarias:
 DATABASE_URL=sqlite:///./agentecv.db
 GEMINI_API_KEY=
 GROQ_API_KEY=
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.5-flash-lite
 GROQ_MODEL=openai/gpt-oss-120b
 ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 API_ACCESS_TOKEN=
 ```
 
 No uses valores reales de claves en `.env.example` ni los subas al repositorio.
-Con las dependencias instaladas, inicia la API desde `backend/`:
+Si ya existe `backend/.env`, actualiza también allí `GEMINI_MODEL` a
+`gemini-3.5-flash-lite`; copiar el ejemplo no reemplaza un `.env` existente. Con
+las dependencias instaladas, inicia la API desde `backend/`:
 
 ```powershell
 python -m alembic upgrade head
@@ -148,6 +154,16 @@ npm run dev
 La aplicación de desarrollo de Vite queda disponible normalmente en
 `http://localhost:5173`.
 
+### Evaluación manual del LLM
+
+`backend/evaluacion_llm.py` ejecuta seis pipelines sobre casos sintéticos y puede
+consumir muchas llamadas y cuota de los proveedores. Solo ejecútalo con
+`--confirmar-llamadas-externas`; no es parte de las pruebas automáticas. No produce
+puntaje ATS porque T11 aún no está implementado. El modelo `gemini-2.5-flash`
+respondió `404 NOT_FOUND` en la prueba local del 29 de noviembre de 2026; el
+ejemplo de configuración usa ahora `gemini-3.5-flash-lite`, pero ese modelo aún
+no se ha validado con una llamada real desde este repositorio.
+
 ## Pruebas y verificaciones
 
 Ejecuta la suite del backend desde su directorio para que los imports del módulo
@@ -166,29 +182,44 @@ npm run build
 npm run lint
 ```
 
-En la revisión local del 29 de noviembre de 2026, `pytest` ejecutó 38 pruebas,
-`compileall`, la compilación Vite y ESLint terminaron correctamente. Esa ejecución
-usó Python 3.14; todavía falta repetirla con la versión objetivo Python 3.12. Las
-pruebas no validan respuestas de proveedores reales ni el despliegue.
+En la revisión local del 29 de noviembre de 2026, `pytest` ejecutó 48 pruebas;
+la compilación Vite y ESLint terminaron correctamente. Las pruebas se ejecutaron
+con Python 3.14; todavía falta validar la versión objetivo Python 3.12. Las
+pruebas usan dobles simulados para el LLM y no validan credenciales, cuotas,
+respuestas de proveedores reales ni despliegue.
 
 ## Estado de integración y pendientes
 
-- **Implementado localmente:** contratos Pydantic, analizadores, reescritor,
-  verificador, pipeline, adaptador Gemini/Groq, orquestador, ruta SSE, parser,
-  exportador, modelos y migración.
-- **Pendiente:** implementar e integrar el enmascarador antes del envío de CV al
-  LLM; integrar autenticación y autorización de servidor; conectar la carga y la
-  pantalla de progreso del frontend con la API.
-- **Pendiente:** alinear la revisión de cambios de la interfaz con los estados y
-  campos del backend, y conectar la exportación aprobada a PDF/DOCX.
-- **Pendiente:** pruebas de integración extremo a extremo, PostgreSQL real,
-  seguridad, usabilidad móvil, Docker, CI y despliegue.
-- **No verificado:** el registro y login actuales del frontend todavía pueden
-  operar en modo de demostración. La página de recuperación, privacidad y términos
-  existe en el código local, pero no está conectada a rutas.
+- **Backend disponible:** análisis, reescritura y verificación sobre texto por
+  `/api/adaptar`, eventos SSE, validación Pydantic, adaptador Gemini/Groq y
+  enmascaramiento regex. El token Bearer es opcional y compartido; si no se
+  configura, el endpoint no autentica al usuario.
+- **Frontend en modo de demostración:** el registro e inicio de sesión generan
+  sesiones locales cuando no está activada una API de autenticación. La pantalla
+  de carga no extrae ni envía el archivo; el progreso y las propuestas son
+  sintéticos. Los puntajes y métricas de ejemplo (por ejemplo, 92/100) no son
+  mediciones reales. La aprobación se guarda en `sessionStorage` y la descarga
+  actual es texto, no un CV PDF/DOCX exportado por el backend.
+- **Rutas de interfaz pendientes:** los enlaces de recuperación, privacidad y
+  términos no están registrados en `App.jsx`.
+- **Privacidad pendiente:** el enmascaramiento regex no detecta toda PII. No hay
+  autenticación/autorización real, aislamiento por usuario, carga segura de
+  documentos ni persistencia del mapa reversible cifrado en la API activa.
+- **T08 pendiente de integración:** el último avance de perfil maestro en la rama
+  de Nuñez no se incluye en este corte. Sus dependencias de autenticación y
+  enmascaramiento aún son stubs, y el servicio guarda el archivo original sin
+  cifrar; debe corregirse antes de integrarlo según el contrato v1.
+- **Integración pendiente:** conectar extracción/carga de CV, SSE, resultados,
+  decisiones y exportación real entre interfaz y backend. El contrato v1 no implica
+  que esos endpoints existan.
+- **Evaluación pendiente:** T11 debe aportar un comparador ATS antes de publicar
+  puntajes. Faltan pruebas de extremo a extremo y validación con PostgreSQL real,
+  proveedores LLM, CI, Docker y despliegue.
 
 No hay un `docker-compose` ni una configuración CI versionada en el repositorio
-revisado. No se ha desplegado el sistema en producción.
+revisado. No se ha desplegado el sistema en producción. No usar la experiencia
+actual como un servicio de producción ni cargar CV reales hasta completar los
+controles de autenticación, privacidad y almacenamiento.
 
 ## Ramas
 

@@ -99,6 +99,31 @@ class TestLLMAdapter(unittest.TestCase):
         self.assertEqual(len(gemini.calls), 1)
         self.assertEqual(len(groq.calls), 1)
 
+    def test_log_de_error_incluye_estado_http_sin_mensaje_crudo(self):
+        class ErrorProveedor(Exception):
+            code = 400
+            status = "INVALID_ARGUMENT"
+
+        def fallar(_):
+            raise ErrorProveedor("texto sensible de la respuesta")
+
+        adapter = LLMAdapter(
+            gemini_api_key="fake",
+            groq_api_key="fake",
+            client_gemini=_FakeGeminiClient(fallar),
+            client_groq=_FakeGroqClient(
+                lambda _: json.dumps({"titulo": "GroqOK", "puntaje": 88})
+            ),
+        )
+
+        with self.assertLogs("agente_cv.adapters.llm_adapter", level="WARNING") as logs:
+            adapter.generar("Analiza", _DemoSchema)
+
+        registro = "\n".join(logs.output)
+        self.assertIn("HTTP 400", registro)
+        self.assertIn("estado INVALID_ARGUMENT", registro)
+        self.assertNotIn("texto sensible", registro)
+
     def test_error_sin_claves_ni_clientes(self):
         adapter = LLMAdapter(gemini_api_key="", groq_api_key="")
         with self.assertRaises(ValueError):
