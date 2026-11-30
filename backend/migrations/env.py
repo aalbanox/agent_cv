@@ -1,3 +1,8 @@
+from pathlib import Path
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parents[1] / '.env')
+
 from alembic import context
 from agente_cv.db.models import Base
 from agente_cv.db.session import make_engine, database_url

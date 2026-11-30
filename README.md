@@ -5,11 +5,10 @@ oferta y el CV, propone cambios con trazabilidad hacia el texto original y verif
 la fidelidad de cada propuesta. El objetivo es no añadir experiencia, habilidades,
 métricas ni datos que la persona no haya proporcionado.
 
-> **Estado del repositorio:** esta documentación describe el checkout local de la
-> rama `Valencia` y el trabajo revisado el 29 de noviembre de 2026. Hay
-> módulos implementados, pero la integración completa entre frontend y backend,
-> autenticación de servidor y despliegue todavía están pendientes. Las sugerencias
-> generadas por modelos requieren revisión humana.
+> **Estado del repositorio:** la rama `Valencia` incorpora T08 desde Nuñez. La
+> integración completa entre frontend y backend, la autenticación de servidor y
+> el despliegue siguen pendientes. Las sugerencias generadas por modelos requieren
+> revisión humana.
 
 ## Estructura
 
@@ -59,8 +58,8 @@ verificación y corrección están en `backend/agente_cv/services/prompts/`.
 `RegexMasker` está integrado en el pipeline antes de las llamadas al LLM. Detecta
 correos, algunos teléfonos peruanos, DNI de ocho dígitos y nombres precedidos por
 etiquetas como `Nombre:`. Es una protección parcial basada en patrones, no una
-garantía de anonimización; puede dejar datos personales sin detectar. La API actual
-recibe texto JSON, no archivos PDF/DOCX.
+garantía de anonimización; puede dejar datos personales sin detectar. El endpoint
+`/api/adaptar` recibe texto JSON. T08 añade rutas separadas para archivos PDF/DOCX.
 
 ### API disponible
 
@@ -68,6 +67,9 @@ recibe texto JSON, no archivos PDF/DOCX.
 - `POST /api/adaptar`: recibe `cv_texto`, `oferta_texto` y, opcionalmente,
   `rigor` (`moderado` o `estricto`) e `idioma` (`es` o `en`). Devuelve eventos SSE
   con estados del análisis, reescritura, verificación y resultado.
+- T08 define `POST /api/v1/cvs`, `GET /api/v1/cvs`, `GET /api/v1/cvs/{cv_id}` y
+  `DELETE /api/v1/cvs/{cv_id}` para gestionar CV. Todas responden HTTP 401 hasta
+  que T05 conecte una identidad autenticada.
 
 El endpoint aplica un límite en memoria de 10 solicitudes por minuto y dirección
 IP. `API_ACCESS_TOKEN` permite exigir un token Bearer compartido si se configura;
@@ -75,21 +77,28 @@ si está vacío, el endpoint no exige autenticación. Esto no sustituye la
 autenticación de usuarios, que todavía no está integrada en el backend. El límite
 en memoria tampoco coordina varias instancias del servicio.
 
-El endpoint no persiste el resultado, CV ni decisiones, y todavía no está conectado
+`/api/adaptar` no persiste el resultado ni decisiones, y todavía no está conectado
 al flujo de carga del frontend. El contrato de `backend/CONTRATO_API_V1.md` describe
-funcionalidades acordadas, no rutas ya implementadas.
+funcionalidades acordadas; no todas las rutas del contrato están implementadas.
 
 ### Datos y documentos
 
 Hay modelos SQLAlchemy, repositorio, parser PDF/DOCX, exportador PDF/DOCX y una
-migración Alembic inicial. El parser y exportador tienen pruebas locales, pero no
-están conectados a las rutas actuales de adaptación. La API no ofrece todavía carga
-de CV, autenticación de usuarios, decisiones persistidas ni exportación aprobada.
-La base de datos no está integrada en el flujo actual de `/api/adaptar`.
+migración Alembic inicial. T08 añade rutas para cargar, listar, consultar y borrar
+CV PDF/DOCX, con extracción de texto, enmascaramiento y almacenamiento del archivo
+original y del mapa reversible cifrados con Fernet. La ruta de análisis puede usar
+el texto enmascarado; la restauración del mapa se reserva para exportación.
 
-No se ha verificado PostgreSQL en vivo, Neon, Render ni Cloudflare Pages. El
-contrato v1 exige cifrar el archivo original y el mapa reversible; ese ciclo de
-almacenamiento y restauración aún no está implementado en la API activa.
+Las rutas de T08 permanecen cerradas con HTTP 401 hasta que T05 integre
+autenticación de usuarios. `RegexMasker` está conectado, pero sus patrones son una
+protección parcial, no una garantía de anonimización. La base de datos no está
+integrada todavía con el flujo de adaptación `/api/adaptar`, y la carga del
+frontend sigue siendo una demostración.
+
+No se ha verificado PostgreSQL en vivo, Neon, Render ni Cloudflare Pages. La
+migración `0002` cifra archivos originales existentes y requiere `CV_MASK_KEY`
+cuando ya hay CV en la base de datos. No permite bajar de versión mientras queden
+CV, porque hacerlo volvería a almacenar originales en texto plano.
 
 ## Requisitos
 
@@ -127,12 +136,22 @@ GEMINI_MODEL=gemini-3.5-flash-lite
 GROQ_MODEL=openai/gpt-oss-120b
 ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 API_ACCESS_TOKEN=
+CV_MASK_KEY=
 ```
 
 No uses valores reales de claves en `.env.example` ni los subas al repositorio.
 Si ya existe `backend/.env`, actualiza también allí `GEMINI_MODEL` a
 `gemini-3.5-flash-lite`; copiar el ejemplo no reemplaza un `.env` existente. Con
-las dependencias instaladas, inicia la API desde `backend/`:
+las dependencias instaladas, genera una clave Fernet para `CV_MASK_KEY` y
+consérvala de forma estable. No la cambies mientras haya CV cifrados:
+
+```powershell
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+Configura la clave en `backend/.env` antes de cargar CV. Para bases de datos con
+CV previos, configúrala antes de ejecutar la migración `0002`. Después inicia la
+API desde `backend/`:
 
 ```powershell
 python -m alembic upgrade head
@@ -182,11 +201,11 @@ npm run build
 npm run lint
 ```
 
-En la revisión local del 29 de noviembre de 2026, `pytest` ejecutó 48 pruebas;
-la compilación Vite y ESLint terminaron correctamente. Las pruebas se ejecutaron
-con Python 3.14; todavía falta validar la versión objetivo Python 3.12. Las
-pruebas usan dobles simulados para el LLM y no validan credenciales, cuotas,
-respuestas de proveedores reales ni despliegue.
+La suite local pasó 59 pruebas en Python 3.14; `compileall`, `npm run build` y
+`npm run lint` también terminaron correctamente. Se observaron dos avisos de
+deprecación en dependencias. Las pruebas usan dobles simulados para el LLM y no
+validan credenciales, cuotas, respuestas de proveedores reales, PostgreSQL ni
+despliegue. Python 3.12 sigue siendo la versión objetivo pendiente de validar.
 
 ## Estado de integración y pendientes
 
@@ -202,13 +221,14 @@ respuestas de proveedores reales ni despliegue.
   actual es texto, no un CV PDF/DOCX exportado por el backend.
 - **Rutas de interfaz pendientes:** los enlaces de recuperación, privacidad y
   términos no están registrados en `App.jsx`.
-- **Privacidad pendiente:** el enmascaramiento regex no detecta toda PII. No hay
-  autenticación/autorización real, aislamiento por usuario, carga segura de
-  documentos ni persistencia del mapa reversible cifrado en la API activa.
-- **T08 pendiente de integración:** el último avance de perfil maestro en la rama
-  de Nuñez no se incluye en este corte. Sus dependencias de autenticación y
-  enmascaramiento aún son stubs, y el servicio guarda el archivo original sin
-  cifrar; debe corregirse antes de integrarlo según el contrato v1.
+- **T08 integrado desde Nuñez:** incluye carga, listado, consulta y borrado de CV,
+  parser PDF/DOCX, `RegexMasker` y cifrado de originales y mapa reversible. La
+  migración también cifra archivos existentes y falla si falta la clave. T05,
+  autenticación a cargo de Diego Alejandro Cruz Arce (Cruz), debe completarse
+  antes de habilitar el acceso.
+- **Privacidad pendiente:** el enmascaramiento regex no detecta toda PII. Aunque
+  T08 aplica aislamiento por propietario en el repositorio, las rutas responden
+  HTTP 401 mientras no exista autenticación real; no deben usarse con CV reales.
 - **Integración pendiente:** conectar extracción/carga de CV, SSE, resultados,
   decisiones y exportación real entre interfaz y backend. El contrato v1 no implica
   que esos endpoints existan.

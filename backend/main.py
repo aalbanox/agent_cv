@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from agente_cv.api.routes import router
+from agente_cv.api.master_cv_routes import router as master_cv_router
 
 
 def _parse_allowed_origins() -> list[str]:
@@ -28,6 +29,7 @@ app.add_middleware(
 )
 
 app.include_router(router)
+app.include_router(master_cv_router)
 
 if __name__ == "__main__":
     import uvicorn
