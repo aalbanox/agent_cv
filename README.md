@@ -287,6 +287,18 @@ actual como un servicio de producción ni cargar CV reales hasta validar los
 controles de autenticación, privacidad, almacenamiento y despliegue.
 
 ## Ramas
+## Comparador ATS (T11)
+
+El módulo `RuleComparator` realiza una comparación determinista entre el CV analizado y los requisitos de una oferta laboral.
+
+Actualmente contempla:
+- Requisitos obligatorios: ponderación del 60 %.
+- Requisitos deseables: ponderación del 25 %.
+- Nivel y formación: ponderación del 15 %, pendiente de definir y validar con el equipo.
+
+El comparador está integrado inicialmente en `AdaptationPipelineService` y cuenta con pruebas unitarias.
+
+**Pendiente:** definir la metodología del 15 % correspondiente a nivel y formación para completar la regla RN09. Hasta validar este criterio, el resultado no debe presentarse como un puntaje ATS definitivo sobre 100.
 
 El trabajo de integración se realiza en `Valencia`. El repositorio remoto tiene
 una rama `main`; no existe una rama remota llamada `master`. La integración o
