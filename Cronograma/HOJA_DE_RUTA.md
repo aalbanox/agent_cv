@@ -11,7 +11,7 @@
 - Marca las casillas secundarias cuando exista una entrega o artefacto identificable.
 - Marca la casilla principal solo después de comprobar el criterio de validación indicado. Una entrega parcial no cierra una tarea.
 
-> **Revisión del 01/12/2026:** la suite backend pasó (81 pruebas); `compileall`, `npm run build` y `npm run lint` pasaron. Se auditó la interfaz y se registraron ocho hallazgos en `../anti-slop/audit-001-2026-12-01.md`; no se corrigió UI porque la lleva Albano. La primera corrida T26 registró el rechazo de Gemini al enum numérico. Tras cambiarlo por entero con límites, una nueva repetición por caso terminó sin ese error; el informe no identifica proveedor porque precede la trazabilidad recién añadida. Una prueba directa posterior registró una respuesta exitosa de Gemini `gemini-3.5-flash-lite`, de 9 palabras frente a las 10 solicitadas; Groq no se probó. Esa prueba no cuenta como repetición de T26. Las próximas corridas del pipeline registrarán proveedor, modelo, esquema y estado por intento, sin prompts ni respuestas. PostgreSQL y despliegue siguen sin validar. Python 3.12 sigue pendiente; las pruebas locales usaron Python 3.14.
+> **Revisión del 01/12/2026:** la suite backend pasó (81 pruebas); `compileall`, `npm run build` y `npm run lint` pasaron. Se auditó la interfaz y se registraron ocho hallazgos en `../anti-slop/audit-001-2026-12-01.md`; no se corrigió UI porque la lleva Albano. Se completaron tres repeticiones por caso en T26. Gemini devolvió HTTP 429 en 13 intentos y Groq completó esos respaldos; el informe registra proveedor, modelo, esquema y estado por llamada. Se propusieron ocho cambios, sin bloqueos, y hubo cuatro reintentos del verificador. El puntaje ATS depende de T11. PostgreSQL y despliegue siguen sin validar. Python 3.12 sigue pendiente; las pruebas locales usaron Python 3.14.
 
 ## Responsables y cola de revisión
 
@@ -198,7 +198,7 @@
   - Responsable: **Valencia (YO)**. Depende de: `T23`.
   - Validar: Tres repeticiones por caso con el LLM; puntajes y resultados del verificador registrados.
   - [ ] Implementación propia completada.
-  - Evidencia (PR, commit, issue o prueba): `backend/evaluacion_llm.py` admite de 1 a 3 repeticiones por caso y mantiene 3 por defecto. El informe previo al ajuste está en `backend/evaluacion_llm_resultados_2026-12-01.json`; el smoke test nuevo, en `backend/evaluacion_llm_resultados_2026-12-01_esquema_corregido.json`. Tras reemplazar el enum numérico `nivel_fidelidad` por entero con límites, ambos casos completaron una repetición sin que se observara el error anterior. Una llamada directa posterior confirmó que Gemini respondió, pero dio 9 de las 10 palabras solicitadas; Groq no se probó y esto no cuenta como repetición de pipeline. Los futuros informes registrarán cada intento. Las 81 pruebas pasan. Faltan dos repeticiones por caso; puntaje ATS pendiente de T11.
+  - Evidencia (PR, commit, issue o prueba): `backend/evaluacion_llm.py` admite de 1 a 3 repeticiones por caso. El informe completo está en `backend/evaluacion_llm_resultados_2026-12-01_completa_v2.json`: seis ejecuciones completadas, 40 llamadas al adaptador, 13 respaldos de Groq tras HTTP 429 de Gemini, ocho cambios propuestos, cero bloqueados y cuatro reintentos. El informe incluye proveedor por intento y no guarda prompts ni respuestas crudas. El puntaje ATS sigue pendiente de T11.
 
 - [ ] **T27 — Pruebas de rendimiento y de despliegue en la nube**
   - Responsable: Centeno. Depende de: `T23`.
