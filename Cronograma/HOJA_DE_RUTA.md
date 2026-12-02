@@ -11,7 +11,7 @@
 - Marca las casillas secundarias cuando exista una entrega o artefacto identificable.
 - Marca la casilla principal solo después de comprobar el criterio de validación indicado. Una entrega parcial no cierra una tarea.
 
-> **Revisión del 01/12/2026:** la suite backend pasó (79 pruebas); `npm run build` y `npm run lint` pasaron. Se auditó la interfaz y se registraron ocho hallazgos en `../anti-slop/audit-001-2026-12-01.md`; no se corrigió UI porque falta aprobación por número. Se ejecutó una repetición por cada caso sintético de T26; Gemini reportó un error de validación del enum y el flujo de respaldo completó los casos. PostgreSQL y despliegue siguen sin validar. Python 3.12 sigue pendiente; las pruebas locales usaron Python 3.14.
+> **Revisión del 01/12/2026:** la suite backend pasó (80 pruebas); `compileall`, `npm run build` y `npm run lint` pasaron. Se auditó la interfaz y se registraron ocho hallazgos en `../anti-slop/audit-001-2026-12-01.md`; no se corrigió UI porque la lleva Albano. Se ejecutó una repetición por cada caso sintético de T26; Gemini rechazó el enum numérico y el flujo de respaldo completó los casos. El esquema se ajustó a entero con límites y pasó validación local con el SDK; falta nueva llamada real. PostgreSQL y despliegue siguen sin validar. Python 3.12 sigue pendiente; las pruebas locales usaron Python 3.14.
 
 ## Responsables y cola de revisión
 
@@ -177,7 +177,7 @@
   - Responsable: Todos (incluido **Valencia / YO**). Depende de: `T19`.
   - Validar: Alcance congelado, README actualizado y registro de uso de IA actualizado.
   - [ ] Entrega recibida / aportes completados.
-  - Evidencia (PR, commit, issue o prueba): README refleja el estado actual y 79 pruebas; `REGISTRO_USO_IA.md` documenta el aporte de Valencia y marca como incompleto el registro del equipo. No se congelan funciones mientras T19 siga pendiente.
+  - Evidencia (PR, commit, issue o prueba): README refleja el estado actual y 80 pruebas; `REGISTRO_USO_IA.md` documenta el aporte de Valencia y marca como incompleto el registro del equipo. No se congelan funciones mientras T19 siga pendiente.
 
 ### Etapa 4. Pruebas y entrega
 
@@ -198,7 +198,7 @@
   - Responsable: **Valencia (YO)**. Depende de: `T23`.
   - Validar: Tres repeticiones por caso con el LLM; puntajes y resultados del verificador registrados.
   - [ ] Implementación propia completada.
-  - Evidencia (PR, commit, issue o prueba): `backend/evaluacion_llm.py` admite de 1 a 3 repeticiones por caso y mantiene 3 por defecto. Se ejecutó una repetición por cada caso sintético; resultados en `backend/evaluacion_llm_resultados_2026-12-01.json`. Ambos casos completaron, aunque Gemini informó un error de validación del enum `nivel_fidelidad` y se usó el flujo de respaldo. Las 79 pruebas pasan. Faltan dos repeticiones por caso; puntaje ATS pendiente de T11.
+  - Evidencia (PR, commit, issue o prueba): `backend/evaluacion_llm.py` admite de 1 a 3 repeticiones por caso y mantiene 3 por defecto. Se ejecutó una repetición por cada caso sintético; los resultados previos al ajuste del esquema están en `backend/evaluacion_llm_resultados_2026-12-01.json`. Gemini había rechazado el enum numérico `nivel_fidelidad`; se reemplazó por entero con límites y el SDK local acepta el esquema. No se hizo otra llamada real. Las 80 pruebas pasan. Faltan dos repeticiones por caso y confirmar el esquema con Gemini; puntaje ATS pendiente de T11.
 
 - [ ] **T27 — Pruebas de rendimiento y de despliegue en la nube**
   - Responsable: Centeno. Depende de: `T23`.
