@@ -198,13 +198,15 @@ La aplicación de desarrollo de Vite queda disponible normalmente en
 repeticiones por caso y puede consumir varias llamadas y cuota. Solo ejecútalo con
 `--confirmar-llamadas-externas`. Para una prueba de bajo consumo, `--repeticiones 1`
 ejecuta cada caso una vez; esta opción no completa el criterio de tres repeticiones
-de T26. El informe de la prueba de bajo consumo del 01/12/2026 está en
-`backend/evaluacion_llm_resultados_2026-12-01.json`. Ambas ejecuciones terminaron;
-Gemini rechazó el enum numérico `nivel_fidelidad` y el flujo de respaldo completó
-los casos. Desde entonces, el esquema se cambió a entero con límites 0..3, sin
-enum numérico, y el SDK local valida ese esquema. Falta confirmarlo con una nueva
-llamada real. No se calcula puntaje ATS porque T11 sigue pendiente. Gemini
-`gemini-2.5-flash` había respondido `404 NOT_FOUND` el 29 de noviembre de 2026.
+de T26. El primer informe, `backend/evaluacion_llm_resultados_2026-12-01.json`,
+registra el rechazo de Gemini al enum numérico `nivel_fidelidad`. El esquema se
+cambió a entero con límites 0..3 y el SDK local lo acepta. En una nueva prueba
+real de una repetición por caso, ambos casos completaron y no se observó el error
+de enum. El informe actualizado está en
+`backend/evaluacion_llm_resultados_2026-12-01_esquema_corregido.json`; no registra
+qué proveedor respondió cada caso. T26 aún requiere tres repeticiones por caso.
+No se calcula puntaje ATS porque T11 sigue pendiente. Gemini `gemini-2.5-flash`
+había respondido `404 NOT_FOUND` el 29 de noviembre de 2026.
 
 ## Pruebas y verificaciones
 
@@ -260,10 +262,11 @@ sigue siendo la versión objetivo pendiente de validar.
   que esos endpoints existan.
 - **Evaluación pendiente:** T26 solo tiene una ejecución real por caso, no las tres
   requeridas. Se reemplazó el enum numérico `nivel_fidelidad` por un entero acotado
-  y se validó el esquema localmente con el SDK; falta confirmar el cambio con una
-  llamada real. T11 debe aportar un comparador ATS antes de publicar puntajes.
-  También faltan pruebas de extremo a extremo, PostgreSQL real, CI, Docker y
-  despliegue.
+  y se validó con una nueva corrida real de una repetición por caso; ambos
+  terminaron sin el error de enum observado antes. El informe no registra el
+  proveedor de cada caso. T11 debe aportar un comparador ATS antes de publicar
+  puntajes. También faltan pruebas de extremo a extremo, PostgreSQL real, CI,
+  Docker y despliegue.
 - **Auditoría de interfaz:** la revisión visual detectó ocho hallazgos sin corregir.
   Los cambios de UI esperan aprobación por número. Consulta
   [la auditoría](anti-slop/audit-001-2026-12-01.md).
