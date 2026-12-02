@@ -207,7 +207,10 @@ de enum. El informe actualizado está en
 qué proveedor respondió cada llamada porque se generó antes de añadir la
 trazabilidad. Los informes nuevos registran proveedor, modelo, esquema y resultado
 por intento, sin guardar prompts ni respuestas crudas. Los resultados históricos
-no se pueden reconstruir. T26 aún requiere tres repeticiones por caso.
+no se pueden reconstruir. Una prueba directa posterior confirmó respuesta de
+Gemini `gemini-3.5-flash-lite`; produjo 9 palabras en lugar de las 10 solicitadas.
+Groq no se probó porque Gemini respondió. Esta prueba aislada no cuenta como
+repetición del pipeline T26, que aún requiere tres por caso.
 No se calcula puntaje ATS porque T11 sigue pendiente. Gemini `gemini-2.5-flash`
 había respondido `404 NOT_FOUND` el 29 de noviembre de 2026.
 
