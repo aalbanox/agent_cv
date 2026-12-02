@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from agente_cv.api.routes import router
 from agente_cv.api.auth import router as auth_router
 from agente_cv.api.cvs import router as cvs_router
-
+from agente_cv.api.invitations import router as invitations_router
 
 def _parse_allowed_origins() -> list[str]:
     raw = os.getenv("ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
@@ -32,6 +32,7 @@ app.add_middleware(
 app.include_router(router)
 app.include_router(auth_router)
 app.include_router(cvs_router)
+app.include_router(invitations_router)
 
 if __name__ == "__main__":
     import uvicorn

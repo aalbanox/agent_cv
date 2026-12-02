@@ -20,7 +20,7 @@ if str(BACKEND_DIR) not in sys.path:
 from agente_cv.adapters.repository import SQLRepository
 from agente_cv.db.models import Base, CV, Usuario, CodigoInvitacion
 from agente_cv.core.auth import get_current_user, require_role
-from agente_cv.core.security import create_access_token
+from agente_cv.core.security import create_access_token, hash_password
 from agente_cv.db.dependencies import get_db
 from agente_cv.ports.documents import ParsedCV
 
@@ -46,13 +46,14 @@ def client(monkeypatch):
         bind=engine,
         expire_on_commit=False,
     )
+    app.state.testing_session_local = TestingSessionLocal
     with TestingSessionLocal() as session:
             invitacion = CodigoInvitacion(
             codigo="PRUEBA-T05",
             usos_maximos=100,
             usos_hechos=0,
             vencimiento=datetime.now(timezone.utc) + timedelta(days=30),
-    )
+        )
     session.add(invitacion)
     session.commit()
 
@@ -235,6 +236,24 @@ def obtener_token(client, correo):
     return {
         "Authorization": f"Bearer {login.json()['access_token']}"
     }
+def obtener_token_por_rol(client, correo, rol):
+    TestingSessionLocal = app.state.testing_session_local
+
+    with TestingSessionLocal() as session:
+        usuario = Usuario(
+            correo=correo,
+            hash_contrasena=hash_password("Password123"),
+            rol=rol,
+        )
+        session.add(usuario)
+        session.commit()
+        session.refresh(usuario)
+
+        token = create_access_token(usuario.id)
+
+    return {
+        "Authorization": f"Bearer {token}"
+    }
 
 def test_aislamiento_cv_entre_usuarios(client):
     headers_a = obtener_token(client, "usuarioa@example.com")
@@ -297,3 +316,64 @@ def test_usuario_puede_eliminar_su_propio_cv(client):
 
     lista = client.get("/api/v1/cvs", headers=headers)
     assert lista.json() == []
+
+def test_administrador_puede_crear_invitacion(client):
+    headers = obtener_token_por_rol(
+        client,
+        "admin@example.com",
+        "administrador",
+    )
+
+    response = client.post(
+        "/admin/invitaciones",
+        headers=headers,
+        json={
+            "codigo": "NUEVA-INVITACION",
+            "usos_maximos": 5,
+            "vencimiento": (
+                datetime.now(timezone.utc) + timedelta(days=10)
+            ).isoformat(),
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["codigo"] == "NUEVA-INVITACION"
+    assert response.json()["usos_maximos"] == 5
+    assert response.json()["usos_hechos"] == 0
+
+
+def test_postulante_no_puede_crear_invitacion(client):
+    headers = obtener_token_por_rol(
+        client,
+        "postulante@example.com",
+        "postulante",
+    )
+
+    response = client.post(
+        "/admin/invitaciones",
+        headers=headers,
+        json={
+            "codigo": "INVITACION-BLOQUEADA",
+            "usos_maximos": 5,
+            "vencimiento": (
+                datetime.now(timezone.utc) + timedelta(days=10)
+            ).isoformat(),
+        },
+    )
+
+    assert response.status_code == 403
+
+
+def test_invitacion_requiere_autenticacion(client):
+    response = client.post(
+        "/admin/invitaciones",
+        json={
+            "codigo": "INVITACION-SIN-TOKEN",
+            "usos_maximos": 5,
+            "vencimiento": (
+                datetime.now(timezone.utc) + timedelta(days=10)
+            ).isoformat(),
+        },
+    )
+
+    assert response.status_code == 401
