@@ -10,6 +10,7 @@ class RegisterRequest(BaseModel):
 
     correo: str = Field(..., min_length=5, max_length=320)
     contrasena: str = Field(..., min_length=8, max_length=128)
+    codigo_invitacion: str = Field(..., min_length=1, max_length=128)
 
     @field_validator("correo")
     @classmethod

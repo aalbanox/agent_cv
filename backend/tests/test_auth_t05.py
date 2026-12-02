@@ -1,6 +1,6 @@
 import sys
 from pathlib import Path
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from io import BytesIO
 from docx import Document
@@ -18,7 +18,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from agente_cv.adapters.repository import SQLRepository
-from agente_cv.db.models import Base, CV, Usuario
+from agente_cv.db.models import Base, CV, Usuario, CodigoInvitacion
 from agente_cv.core.auth import get_current_user, require_role
 from agente_cv.core.security import create_access_token
 from agente_cv.db.dependencies import get_db
@@ -46,6 +46,15 @@ def client(monkeypatch):
         bind=engine,
         expire_on_commit=False,
     )
+    with TestingSessionLocal() as session:
+            invitacion = CodigoInvitacion(
+            codigo="PRUEBA-T05",
+            usos_maximos=100,
+            usos_hechos=0,
+            vencimiento=datetime.now(timezone.utc) + timedelta(days=30),
+    )
+    session.add(invitacion)
+    session.commit()
 
     def override_get_db():
         with TestingSessionLocal() as session:
@@ -60,16 +69,15 @@ def client(monkeypatch):
     Base.metadata.drop_all(bind=engine)
     engine.dispose()
 
-
 def test_registro_correcto(client):
     response = client.post(
         "/api/auth/register",
         json={
             "correo": "prueba@example.com",
             "contrasena": "Password123",
+            "codigo_invitacion": "PRUEBA-T05",
         },
     )
-
     assert response.status_code == 201
     assert response.json()["correo"] == "prueba@example.com"
     assert response.json()["rol"] == "postulante"
@@ -80,6 +88,7 @@ def test_correo_duplicado(client):
     datos = {
         "correo": "prueba@example.com",
         "contrasena": "Password123",
+        "codigo_invitacion": "PRUEBA-T05",
     }
 
     client.post("/api/auth/register", json=datos)
@@ -94,6 +103,7 @@ def test_login_correcto(client):
         json={
             "correo": "prueba@example.com",
             "contrasena": "Password123",
+            "codigo_invitacion": "PRUEBA-T05",
         },
     )
 
@@ -102,6 +112,7 @@ def test_login_correcto(client):
         json={
             "correo": "prueba@example.com",
             "contrasena": "Password123",
+            "codigo_invitacion": "PRUEBA-T05",
         },
     )
 
@@ -116,6 +127,7 @@ def test_login_contrasena_incorrecta(client):
         json={
             "correo": "prueba@example.com",
             "contrasena": "Password123",
+            "codigo_invitacion": "PRUEBA-T05",
         },
     )
 
@@ -211,6 +223,7 @@ def obtener_token(client, correo):
     datos = {
         "correo": correo,
         "contrasena": "Password123",
+        "codigo_invitacion": "PRUEBA-T05",
     }
 
     registro = client.post("/api/auth/register", json=datos)
