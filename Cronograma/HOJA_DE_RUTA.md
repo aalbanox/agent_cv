@@ -11,7 +11,7 @@
 - Marca las casillas secundarias cuando exista una entrega o artefacto identificable.
 - Marca la casilla principal solo después de comprobar el criterio de validación indicado. Una entrega parcial no cierra una tarea.
 
-> **Revisión del 01/12/2026:** la suite backend pasó (81 pruebas); `compileall`, `npm run build` y `npm run lint` pasaron. Se auditó la interfaz y se registraron ocho hallazgos en `../anti-slop/audit-001-2026-12-01.md`; no se corrigió UI porque la lleva Albano. Se completaron tres repeticiones por caso en T26. Gemini devolvió HTTP 429 en 13 intentos y Groq completó esos respaldos; el informe registra proveedor, modelo, esquema y estado por llamada. Se propusieron ocho cambios, sin bloqueos, y hubo cuatro reintentos del verificador. El puntaje ATS depende de T11. PostgreSQL y despliegue siguen sin validar. Python 3.12 sigue pendiente; las pruebas locales usaron Python 3.14.
+> **Revisión del 01/12/2026:** la suite backend pasó (86 pruebas); `compileall`, `npm run build` y `npm run lint` pasaron. Se auditó la interfaz y se registraron ocho hallazgos en `../anti-slop/audit-001-2026-12-01.md`; no se corrigió UI porque la lleva Albano. Para T19, se verificó la ruta SSE con el pipeline backend real y un LLM simulado, además de CORS local, autenticación por token, rate limit y validación de entrada; la conexión de la interfaz sigue pendiente. Se completaron tres repeticiones por caso en T26. Gemini devolvió HTTP 429 en 13 intentos y Groq completó esos respaldos; el informe registra proveedor, modelo, esquema y estado por llamada. Se propusieron ocho cambios, sin bloqueos, y hubo cuatro reintentos del verificador. El puntaje ATS depende de T11. PostgreSQL y despliegue siguen sin validar. Python 3.12 sigue pendiente; las pruebas locales usaron Python 3.14.
 
 ## Responsables y cola de revisión
 
@@ -153,7 +153,7 @@
   - Responsable: Todos (incluido **Valencia / YO**). Depende de: `T17`.
   - Validar: Flujo completo probado de extremo a extremo y fallas de integración corregidas.
   - [ ] Entrega recibida / aportes completados.
-  - Evidencia (PR, commit, issue o prueba): T05 y T08 están integrados en backend, pero la interfaz todavía inicia sesión en modo demo, no envía el archivo al backend, simula progreso/resultados y descarga texto. Faltan conectar carga, SSE, persistencia, decisiones y exportación. La auditoría de UI está en `../anti-slop/audit-001-2026-12-01.md`; las correcciones esperan aprobación.
+  - Evidencia (PR, commit, issue o prueba): Valencia añadió pruebas `TestClient` que recorren `/api/adaptar` con el pipeline backend real y un LLM simulado, y prueban CORS, token (401/403), rate limit (429) y validación (422); las 86 pruebas backend pasan. T19 sigue abierta: la interfaz aún opera en modo demo y no se conecta al backend; carga, SSE desde frontend, persistencia, decisiones y exportación siguen pendientes de integración y validación conjunta. La auditoría de UI está en `../anti-slop/audit-001-2026-12-01.md`; las correcciones esperan aprobación.
 
 - [ ] **T20 — Despliegue: Cloudflare Pages, Render con Docker y Neon**
   - Responsable: Centeno / Nuñez. Depende de: `T19`.
@@ -177,7 +177,7 @@
   - Responsable: Todos (incluido **Valencia / YO**). Depende de: `T19`.
   - Validar: Alcance congelado, README actualizado y registro de uso de IA actualizado.
   - [ ] Entrega recibida / aportes completados.
-  - Evidencia (PR, commit, issue o prueba): README refleja el estado actual y 81 pruebas; `REGISTRO_USO_IA.md` documenta el aporte de Valencia y marca como incompleto el registro del equipo. No se congelan funciones mientras T19 siga pendiente.
+  - Evidencia (PR, commit, issue o prueba): README refleja el estado actual y 86 pruebas; `REGISTRO_USO_IA.md` documenta el aporte de Valencia y marca como incompleto el registro del equipo. No se congelan funciones mientras T19 siga pendiente.
 
 ### Etapa 4. Pruebas y entrega
 

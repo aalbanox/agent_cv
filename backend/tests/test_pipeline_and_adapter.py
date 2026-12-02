@@ -15,7 +15,12 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from agente_cv.adapters.llm_adapter import LLMAdapter
-from agente_cv.api.routes import get_pipeline, router
+from agente_cv.api.routes import (
+    get_llm,
+    get_pipeline,
+    router,
+    verify_access_and_rate_limit,
+)
 from agente_cv.ports.llm import InvalidLLMResponse, LLMPort
 from agente_cv.services.orchestrator import OrchestratorService
 from agente_cv.services.pipeline import AdaptationPipelineService
@@ -445,6 +450,16 @@ class TestAdaptationPipeline(unittest.TestCase):
 
 
 class TestAdaptationSSEEndpoint(unittest.TestCase):
+    def _crear_app_con_llm(self, llm):
+        app = FastAPI()
+        app.include_router(router)
+        app.dependency_overrides[get_llm] = lambda: llm
+        app.dependency_overrides[verify_access_and_rate_limit] = lambda: None
+        app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+            id="usuario-prueba"
+        )
+        return app
+
     def test_endpoint_emite_progreso_y_resultado_del_pipeline(self):
         test_case = self
 
@@ -483,6 +498,103 @@ class TestAdaptationSSEEndpoint(unittest.TestCase):
         self.assertIn('"status": "analizando"', response.text)
         self.assertIn('"status": "completado"', response.text)
         self.assertIn('"puesto_detectado": "Desarrollador Python"', response.text)
+
+    def test_api_sse_integra_pipeline_completo_con_llm_simulado(self):
+        def responder(_, esquema, __):
+            if esquema.__name__ == "OfertaAnalizada":
+                return {"puesto": "Desarrollador Python", "empresa": "Acme"}
+            if esquema.__name__ == "CVAnalizado":
+                return {
+                    "secciones": [
+                        {
+                            "nombre": "experiencia",
+                            "titulo_original": "Experiencia",
+                            "contenido": "Apoyo en APIs con Python.",
+                            "elementos": ["Apoyo en APIs con Python."],
+                        }
+                    ],
+                    "evidencias_verificables": ["Apoyo en APIs con Python."],
+                }
+            if esquema.__name__ == "ReescrituraSeccionOutput":
+                return {
+                    "cambios": [
+                        {
+                            "seccion": "experiencia",
+                            "texto_original": "Apoyo en APIs con Python.",
+                            "texto_propuesto": "Desarrollo y soporte de APIs con Python.",
+                            "fuente": "Sección Experiencia del CV",
+                            "motivo": "Aclara la experiencia descrita.",
+                        }
+                    ]
+                }
+            if esquema.__name__ == "EvaluacionFidelidadLLM":
+                return {
+                    "nivel_fidelidad": 1,
+                    "es_fiel": True,
+                    "razon": "La propuesta conserva la experiencia original.",
+                    "afirmaciones_no_respaldadas": [],
+                }
+            raise AssertionError(f"Esquema inesperado: {esquema.__name__}")
+
+        llm = _StubLLMPort(responder)
+        with TestClient(self._crear_app_con_llm(llm)) as client:
+            response = client.post(
+                "/api/adaptar",
+                json={
+                    "cv_texto": "Experiencia\nApoyo en APIs con Python.",
+                    "oferta_texto": "Desarrollador Python",
+                },
+            )
+
+        eventos = [
+            json.loads(line[len("data: ") :])
+            for bloque in response.text.strip().split("\n\n")
+            for line in bloque.splitlines()
+            if line.startswith("data: ")
+        ]
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [evento["status"] for evento in eventos],
+            ["iniciando", "analizando", "reescribiendo", "verificando", "completado"],
+        )
+        resultado = eventos[-1]["resultado"]
+        self.assertEqual(resultado["puesto_detectado"], "Desarrollador Python")
+        self.assertEqual(resultado["total_propuestos"], 1)
+        self.assertEqual(resultado["cambios"][0]["estado"], "propuesto")
+        self.assertEqual(
+            resultado["cambios"][0]["texto_propuesto"],
+            "Desarrollo y soporte de APIs con Python.",
+        )
+
+    def test_api_sse_emite_error_si_falla_el_llm(self):
+        def fallar(prompt, esquema, _):
+            raise RuntimeError(f"Fallo simulado en {esquema.__name__}")
+
+        llm = _StubLLMPort(fallar)
+        with TestClient(self._crear_app_con_llm(llm)) as client:
+            response = client.post(
+                "/api/adaptar",
+                json={
+                    "cv_texto": "Experiencia con Python.",
+                    "oferta_texto": "Desarrollador Python",
+                },
+            )
+
+        eventos = [
+            json.loads(line[len("data: ") :])
+            for bloque in response.text.strip().split("\n\n")
+            for line in bloque.splitlines()
+            if line.startswith("data: ")
+        ]
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(eventos[-1]["status"], "error")
+        self.assertEqual(
+            eventos[-1]["message"],
+            "No se pudo completar la adaptación del CV.",
+        )
+        self.assertNotIn("completado", [evento["status"] for evento in eventos])
 
 
 if __name__ == "__main__":

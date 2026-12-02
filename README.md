@@ -233,11 +233,13 @@ npm run build
 npm run lint
 ```
 
-La suite local pasó 81 pruebas en Python 3.14; `compileall`, `npm run build` y
-`npm run lint` también terminaron correctamente. Quedaron dos avisos de
+La suite local pasó 86 pruebas en Python 3.14; `compileall`, `npm run build` y
+`npm run lint` también terminaron correctamente. Quedaron tres advertencias de
 deprecación en dependencias. Las pruebas automáticas usan dobles simulados para
-el LLM. La evaluación real usó casos sintéticos y encontró respuestas HTTP 429 en
-Gemini, con respaldo exitoso de Groq; no valida estabilidad general, PostgreSQL ni
+el LLM; dos pruebas de integración recorren `/api/adaptar`, el pipeline real y
+los eventos SSE en escenarios de éxito y error, sin llamadas externas. La
+evaluación real usó casos sintéticos y encontró respuestas HTTP 429 en Gemini,
+con respaldo exitoso de Groq; no valida estabilidad general, PostgreSQL ni
 despliegue. Python 3.12 sigue siendo la versión objetivo pendiente de validar.
 
 ## Estado de integración y pendientes
@@ -265,13 +267,16 @@ despliegue. Python 3.12 sigue siendo la versión objetivo pendiente de validar.
   están implementados. Falta crear/administrar códigos de invitación y el
   endpoint acordado de eliminación de cuenta.
 - **Integración pendiente:** conectar extracción/carga de CV, SSE, resultados,
-  decisiones y exportación real entre interfaz y backend. El contrato v1 no implica
-  que esos endpoints existan.
+  decisiones y exportación real entre interfaz y backend. La ruta SSE del backend
+  se prueba junto con el pipeline usando un LLM simulado; también se verifican
+  CORS desde `127.0.0.1:5173`, token, rate limit y validación de entrada. La
+  interfaz todavía no consume ese endpoint. El contrato v1 no implica que esos
+  endpoints existan.
 - **Evaluación pendiente:** se completaron las tres repeticiones de cada caso de
   T26 y se registró la procedencia de las llamadas. Gemini devolvió HTTP 429 en
   13 intentos y Groq completó esos respaldos. T11 debe aportar un comparador ATS
-  antes de publicar puntajes. También faltan pruebas de extremo a extremo,
-  PostgreSQL real, CI, Docker y despliegue.
+  antes de publicar puntajes. Falta la prueba de extremo a extremo del flujo
+  frontend/backend, además de PostgreSQL real, CI, Docker y despliegue.
 - **Auditoría de interfaz:** la revisión visual detectó ocho hallazgos sin corregir.
   Los cambios de UI esperan aprobación por número. Consulta
   [la auditoría](anti-slop/audit-001-2026-12-01.md).
