@@ -64,6 +64,7 @@ class _StubLLMPort(LLMPort):
 
 class TestLLMAdapter(unittest.TestCase):
     def test_usa_gemini_como_principal_y_valida_esquema(self):
+        intentos = []
         gemini = _FakeGeminiClient(
             lambda _: json.dumps({"titulo": "Backend", "puntaje": 90})
         )
@@ -75,14 +76,20 @@ class TestLLMAdapter(unittest.TestCase):
             groq_api_key="fake",
             client_gemini=gemini,
             client_groq=groq,
+            on_provider_attempt=intentos.append,
         )
 
         res = adapter.generar("Analiza", _DemoSchema, system_instruction="Sistema")
         self.assertEqual(res, {"titulo": "Backend", "puntaje": 90})
         self.assertEqual(len(gemini.calls), 1)
         self.assertEqual(len(groq.calls), 0)
+        self.assertEqual(len(intentos), 1)
+        self.assertEqual(intentos[0].provider, "gemini")
+        self.assertEqual(intentos[0].outcome, "success")
+        self.assertEqual(intentos[0].schema_name, "_DemoSchema")
 
     def test_respaldo_groq_cuando_gemini_falla_o_devuelve_esquema_invalido(self):
+        intentos = []
         gemini = _FakeGeminiClient(lambda _: json.dumps({"titulo": "Incompleto"}))
         groq = _FakeGroqClient(
             lambda _: json.dumps({"titulo": "GroqOK", "puntaje": 88})
@@ -92,12 +99,19 @@ class TestLLMAdapter(unittest.TestCase):
             groq_api_key="fake",
             client_gemini=gemini,
             client_groq=groq,
+            on_provider_attempt=intentos.append,
         )
 
         res = adapter.generar("Analiza", _DemoSchema)
         self.assertEqual(res, {"titulo": "GroqOK", "puntaje": 88})
         self.assertEqual(len(gemini.calls), 1)
         self.assertEqual(len(groq.calls), 1)
+        self.assertEqual(
+            [(intento.provider, intento.outcome) for intento in intentos],
+            [("gemini", "invalid_response"), ("groq", "success")],
+        )
+        self.assertEqual(intentos[0].call_id, intentos[1].call_id)
+        self.assertEqual([intento.attempt for intento in intentos], [1, 2])
 
     def test_log_de_error_incluye_estado_http_sin_mensaje_crudo(self):
         class ErrorProveedor(Exception):
@@ -107,6 +121,7 @@ class TestLLMAdapter(unittest.TestCase):
         def fallar(_):
             raise ErrorProveedor("texto sensible de la respuesta")
 
+        intentos = []
         adapter = LLMAdapter(
             gemini_api_key="fake",
             groq_api_key="fake",
@@ -114,6 +129,7 @@ class TestLLMAdapter(unittest.TestCase):
             client_groq=_FakeGroqClient(
                 lambda _: json.dumps({"titulo": "GroqOK", "puntaje": 88})
             ),
+            on_provider_attempt=intentos.append,
         )
 
         with self.assertLogs("agente_cv.adapters.llm_adapter", level="WARNING") as logs:
@@ -123,6 +139,10 @@ class TestLLMAdapter(unittest.TestCase):
         self.assertIn("HTTP 400", registro)
         self.assertIn("estado INVALID_ARGUMENT", registro)
         self.assertNotIn("texto sensible", registro)
+        self.assertEqual(
+            [(intento.provider, intento.outcome) for intento in intentos],
+            [("gemini", "error"), ("groq", "success")],
+        )
 
     def test_error_sin_claves_ni_clientes(self):
         adapter = LLMAdapter(gemini_api_key="", groq_api_key="")

@@ -1,7 +1,9 @@
 import json
 import logging
 import os
-from typing import Any, Optional, Type, TypeVar
+from dataclasses import dataclass
+from typing import Any, Callable, Literal, Optional, Type, TypeVar
+from uuid import uuid4
 from pydantic import BaseModel, ValidationError
 
 from agente_cv.ports.llm import InvalidLLMResponse, LLMPort
@@ -9,6 +11,17 @@ from agente_cv.ports.llm import InvalidLLMResponse, LLMPort
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T", bound=BaseModel)
+
+
+@dataclass(frozen=True)
+class ProviderAttempt:
+    call_id: str
+    attempt: int
+    provider: Literal["gemini", "groq"]
+    model: str
+    schema_name: str
+    outcome: Literal["success", "invalid_response", "error"]
+    error_type: str | None = None
 
 
 def _contexto_error(exc: Exception) -> str:
@@ -53,7 +66,9 @@ class LLMAdapter(LLMPort):
         groq_model: Optional[str] = None,
         client_gemini: Any = None,
         client_groq: Any = None,
+        on_provider_attempt: Callable[[ProviderAttempt], None] | None = None,
     ):
+        self._on_provider_attempt = on_provider_attempt
         self.gemini_api_key = (
             gemini_api_key if gemini_api_key is not None else os.getenv("GEMINI_API_KEY")
         )
@@ -86,40 +101,100 @@ class LLMAdapter(LLMPort):
                 "No se han configurado proveedores LLM (GEMINI_API_KEY o GROQ_API_KEY)."
             )
 
+        call_id = uuid4().hex
+        attempt = 0
         errores: list[str] = []
         respuestas_invalidas: list[InvalidLLMResponse] = []
 
         if self.client_gemini is not None:
+            attempt += 1
             try:
                 raw_text = self._generar_con_gemini(prompt, esquema, system_instruction)
-                return self._parse_and_validate(raw_text, esquema)
+                resultado = self._parse_and_validate(raw_text, esquema)
             except InvalidLLMResponse as exc:
+                self._record_attempt(
+                    call_id=call_id,
+                    attempt=attempt,
+                    provider="gemini",
+                    model=self.gemini_model,
+                    schema=esquema,
+                    outcome="invalid_response",
+                    error=exc,
+                )
                 logger.warning("Respuesta inválida del proveedor Gemini.")
                 respuestas_invalidas.append(exc)
                 errores.append("Gemini: respuesta inválida")
             except Exception as exc:
+                self._record_attempt(
+                    call_id=call_id,
+                    attempt=attempt,
+                    provider="gemini",
+                    model=self.gemini_model,
+                    schema=esquema,
+                    outcome="error",
+                    error=exc,
+                )
                 logger.warning(
                     "Fallo en proveedor principal Gemini: %s (%s)",
                     type(exc).__name__,
                     _contexto_error(exc),
                 )
                 errores.append(f"Gemini: {type(exc).__name__}")
+            else:
+                self._record_attempt(
+                    call_id=call_id,
+                    attempt=attempt,
+                    provider="gemini",
+                    model=self.gemini_model,
+                    schema=esquema,
+                    outcome="success",
+                )
+                return resultado
 
         if self.client_groq is not None:
+            attempt += 1
             try:
                 raw_text = self._generar_con_groq(prompt, esquema, system_instruction)
-                return self._parse_and_validate(raw_text, esquema)
+                resultado = self._parse_and_validate(raw_text, esquema)
             except InvalidLLMResponse as exc:
+                self._record_attempt(
+                    call_id=call_id,
+                    attempt=attempt,
+                    provider="groq",
+                    model=self.groq_model,
+                    schema=esquema,
+                    outcome="invalid_response",
+                    error=exc,
+                )
                 logger.warning("Respuesta inválida del proveedor Groq.")
                 respuestas_invalidas.append(exc)
                 errores.append("Groq: respuesta inválida")
             except Exception as exc:
+                self._record_attempt(
+                    call_id=call_id,
+                    attempt=attempt,
+                    provider="groq",
+                    model=self.groq_model,
+                    schema=esquema,
+                    outcome="error",
+                    error=exc,
+                )
                 logger.warning(
                     "Fallo en proveedor de respaldo Groq: %s (%s)",
                     type(exc).__name__,
                     _contexto_error(exc),
                 )
                 errores.append(f"Groq: {type(exc).__name__}")
+            else:
+                self._record_attempt(
+                    call_id=call_id,
+                    attempt=attempt,
+                    provider="groq",
+                    model=self.groq_model,
+                    schema=esquema,
+                    outcome="success",
+                )
+                return resultado
 
         if respuestas_invalidas:
             raise InvalidLLMResponse(
@@ -127,6 +202,30 @@ class LLMAdapter(LLMPort):
             ) from respuestas_invalidas[-1]
         raise RuntimeError(
             "Todos los proveedores LLM fallaron (" + "; ".join(errores) + ")."
+        )
+
+    def _record_attempt(
+        self,
+        call_id: str,
+        attempt: int,
+        provider: Literal["gemini", "groq"],
+        model: str,
+        schema: Type[BaseModel],
+        outcome: Literal["success", "invalid_response", "error"],
+        error: Exception | None = None,
+    ) -> None:
+        if self._on_provider_attempt is None:
+            return
+        self._on_provider_attempt(
+            ProviderAttempt(
+                call_id=call_id,
+                attempt=attempt,
+                provider=provider,
+                model=model,
+                schema_name=schema.__name__,
+                outcome=outcome,
+                error_type=type(error).__name__ if error is not None else None,
+            )
         )
 
     def _generar_con_gemini(

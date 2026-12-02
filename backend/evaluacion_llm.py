@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
@@ -13,7 +14,7 @@ from typing import Any
 
 from dotenv import load_dotenv
 
-from agente_cv.adapters.llm_adapter import LLMAdapter
+from agente_cv.adapters.llm_adapter import LLMAdapter, ProviderAttempt
 from agente_cv.schemas.rewriting import ModoRigor
 from agente_cv.services.pipeline import (
     AdaptationPipelineService,
@@ -65,19 +66,47 @@ CASOS = (
 )
 
 
+def resumir_llamadas_llm(
+    intentos: Sequence[ProviderAttempt],
+) -> list[dict[str, Any]]:
+    llamadas: dict[str, dict[str, Any]] = {}
+    for intento in intentos:
+        llamada = llamadas.setdefault(
+            intento.call_id,
+            {
+                "id": intento.call_id,
+                "esquema": intento.schema_name,
+                "intentos": [],
+            },
+        )
+        resumen_intento = {
+            "numero": intento.attempt,
+            "proveedor": intento.provider,
+            "modelo": intento.model,
+            "estado": intento.outcome,
+        }
+        if intento.error_type is not None:
+            resumen_intento["tipo_error"] = intento.error_type
+        llamada["intentos"].append(resumen_intento)
+    return list(llamadas.values())
+
+
 def resumir_ejecucion(
     *,
     repeticion: int,
     duracion_segundos: float,
     resultado: ResultadoPipelineAdaptacion | None = None,
     error: Exception | None = None,
+    intentos_proveedor: Sequence[ProviderAttempt] = (),
 ) -> dict[str, Any]:
+    llamadas_llm = resumir_llamadas_llm(intentos_proveedor)
     if error is not None:
         return {
             "repeticion": repeticion,
             "estado": "error",
             "tipo_error": type(error).__name__,
             "duracion_segundos": round(duracion_segundos, 3),
+            "llamadas_llm": llamadas_llm,
         }
 
     if resultado is None:
@@ -93,6 +122,7 @@ def resumir_ejecucion(
         "cambios_bloqueados": resultado.total_bloqueados,
         "reintentos": resultado.total_reintentos,
         "niveles_fidelidad": {str(nivel): niveles.get(nivel, 0) for nivel in range(4)},
+        "llamadas_llm": llamadas_llm,
     }
 
 
@@ -101,10 +131,12 @@ async def evaluar_caso(
     pipeline: AdaptationPipelineService,
     *,
     repeticiones: int,
+    intentos_proveedor: list[ProviderAttempt],
 ) -> dict[str, Any]:
     ejecuciones = []
     for repeticion in range(1, repeticiones + 1):
         inicio = time.perf_counter()
+        inicio_intentos = len(intentos_proveedor)
         try:
             resultado = await pipeline.run(
                 cv_texto=caso.cv_texto,
@@ -117,6 +149,7 @@ async def evaluar_caso(
                     repeticion=repeticion,
                     duracion_segundos=time.perf_counter() - inicio,
                     error=exc,
+                    intentos_proveedor=intentos_proveedor[inicio_intentos:],
                 )
             )
         else:
@@ -125,6 +158,7 @@ async def evaluar_caso(
                     repeticion=repeticion,
                     duracion_segundos=time.perf_counter() - inicio,
                     resultado=resultado,
+                    intentos_proveedor=intentos_proveedor[inicio_intentos:],
                 )
             )
 
@@ -143,16 +177,27 @@ async def ejecutar_evaluacion(
             f"Las repeticiones deben estar entre 1 y {REPETICIONES_POR_CASO}."
         )
 
-    pipeline = AdaptationPipelineService(LLMAdapter())
+    intentos_proveedor: list[ProviderAttempt] = []
+    pipeline = AdaptationPipelineService(
+        LLMAdapter(on_provider_attempt=intentos_proveedor.append)
+    )
     resultados = [
-        await evaluar_caso(caso, pipeline, repeticiones=repeticiones)
+        await evaluar_caso(
+            caso,
+            pipeline,
+            repeticiones=repeticiones,
+            intentos_proveedor=intentos_proveedor,
+        )
         for caso in CASOS
     ]
     return {
-        "version": 1,
+        "version": 2,
         "generado_en_utc": datetime.now(timezone.utc).isoformat(),
         "repeticiones_por_caso": repeticiones,
-        "datos": "Casos sintéticos. El informe no guarda textos de CV ni respuestas del LLM.",
+        "datos": (
+            "Casos sintéticos. No se guardan CV ni respuestas crudas; "
+            "se registra proveedor, modelo, esquema y resultado por llamada."
+        ),
         "puntaje_ats": None,
         "puntaje_pendiente": "T11: el comparador aún no está implementado.",
         "casos": resultados,

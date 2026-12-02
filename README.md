@@ -204,7 +204,10 @@ cambió a entero con límites 0..3 y el SDK local lo acepta. En una nueva prueba
 real de una repetición por caso, ambos casos completaron y no se observó el error
 de enum. El informe actualizado está en
 `backend/evaluacion_llm_resultados_2026-12-01_esquema_corregido.json`; no registra
-qué proveedor respondió cada caso. T26 aún requiere tres repeticiones por caso.
+qué proveedor respondió cada llamada porque se generó antes de añadir la
+trazabilidad. Los informes nuevos registran proveedor, modelo, esquema y resultado
+por intento, sin guardar prompts ni respuestas crudas. Los resultados históricos
+no se pueden reconstruir. T26 aún requiere tres repeticiones por caso.
 No se calcula puntaje ATS porque T11 sigue pendiente. Gemini `gemini-2.5-flash`
 había respondido `404 NOT_FOUND` el 29 de noviembre de 2026.
 
@@ -226,7 +229,7 @@ npm run build
 npm run lint
 ```
 
-La suite local pasó 80 pruebas en Python 3.14; `compileall`, `npm run build` y
+La suite local pasó 81 pruebas en Python 3.14; `compileall`, `npm run build` y
 `npm run lint` también terminaron correctamente. Quedaron dos avisos de
 deprecación en dependencias. Las pruebas automáticas usan dobles simulados para
 el LLM. Además, solo se hizo una ejecución por cada caso sintético con proveedores
@@ -264,9 +267,10 @@ sigue siendo la versión objetivo pendiente de validar.
   requeridas. Se reemplazó el enum numérico `nivel_fidelidad` por un entero acotado
   y se validó con una nueva corrida real de una repetición por caso; ambos
   terminaron sin el error de enum observado antes. El informe no registra el
-  proveedor de cada caso. T11 debe aportar un comparador ATS antes de publicar
-  puntajes. También faltan pruebas de extremo a extremo, PostgreSQL real, CI,
-  Docker y despliegue.
+  proveedor de cada caso porque precede la nueva instrumentación. El evaluador ya
+  registra proveedor, modelo, esquema y estado por intento para futuras corridas.
+  T11 debe aportar un comparador ATS antes de publicar puntajes. También faltan
+  pruebas de extremo a extremo, PostgreSQL real, CI, Docker y despliegue.
 - **Auditoría de interfaz:** la revisión visual detectó ocho hallazgos sin corregir.
   Los cambios de UI esperan aprobación por número. Consulta
   [la auditoría](anti-slop/audit-001-2026-12-01.md).

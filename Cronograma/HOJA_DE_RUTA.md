@@ -11,7 +11,7 @@
 - Marca las casillas secundarias cuando exista una entrega o artefacto identificable.
 - Marca la casilla principal solo después de comprobar el criterio de validación indicado. Una entrega parcial no cierra una tarea.
 
-> **Revisión del 01/12/2026:** la suite backend pasó (80 pruebas); `compileall`, `npm run build` y `npm run lint` pasaron. Se auditó la interfaz y se registraron ocho hallazgos en `../anti-slop/audit-001-2026-12-01.md`; no se corrigió UI porque la lleva Albano. La primera corrida T26 registró el rechazo de Gemini al enum numérico. Tras cambiarlo por entero con límites, una nueva repetición por caso terminó sin ese error; el informe no indica qué proveedor respondió cada caso. PostgreSQL y despliegue siguen sin validar. Python 3.12 sigue pendiente; las pruebas locales usaron Python 3.14.
+> **Revisión del 01/12/2026:** la suite backend pasó (81 pruebas); `compileall`, `npm run build` y `npm run lint` pasaron. Se auditó la interfaz y se registraron ocho hallazgos en `../anti-slop/audit-001-2026-12-01.md`; no se corrigió UI porque la lleva Albano. La primera corrida T26 registró el rechazo de Gemini al enum numérico. Tras cambiarlo por entero con límites, una nueva repetición por caso terminó sin ese error; el informe no identifica proveedor porque precede la trazabilidad recién añadida. Las próximas corridas registrarán proveedor, modelo, esquema y estado por intento, sin prompts ni respuestas. PostgreSQL y despliegue siguen sin validar. Python 3.12 sigue pendiente; las pruebas locales usaron Python 3.14.
 
 ## Responsables y cola de revisión
 
@@ -177,7 +177,7 @@
   - Responsable: Todos (incluido **Valencia / YO**). Depende de: `T19`.
   - Validar: Alcance congelado, README actualizado y registro de uso de IA actualizado.
   - [ ] Entrega recibida / aportes completados.
-  - Evidencia (PR, commit, issue o prueba): README refleja el estado actual y 80 pruebas; `REGISTRO_USO_IA.md` documenta el aporte de Valencia y marca como incompleto el registro del equipo. No se congelan funciones mientras T19 siga pendiente.
+  - Evidencia (PR, commit, issue o prueba): README refleja el estado actual y 81 pruebas; `REGISTRO_USO_IA.md` documenta el aporte de Valencia y marca como incompleto el registro del equipo. No se congelan funciones mientras T19 siga pendiente.
 
 ### Etapa 4. Pruebas y entrega
 
@@ -198,7 +198,7 @@
   - Responsable: **Valencia (YO)**. Depende de: `T23`.
   - Validar: Tres repeticiones por caso con el LLM; puntajes y resultados del verificador registrados.
   - [ ] Implementación propia completada.
-  - Evidencia (PR, commit, issue o prueba): `backend/evaluacion_llm.py` admite de 1 a 3 repeticiones por caso y mantiene 3 por defecto. El informe previo al ajuste está en `backend/evaluacion_llm_resultados_2026-12-01.json`; el smoke test nuevo, en `backend/evaluacion_llm_resultados_2026-12-01_esquema_corregido.json`. Tras reemplazar el enum numérico `nivel_fidelidad` por entero con límites, ambos casos completaron una repetición sin que se observara el error anterior. El informe no atribuye cada caso a un proveedor. Las 80 pruebas pasan. Faltan dos repeticiones por caso; puntaje ATS pendiente de T11.
+  - Evidencia (PR, commit, issue o prueba): `backend/evaluacion_llm.py` admite de 1 a 3 repeticiones por caso y mantiene 3 por defecto. El informe previo al ajuste está en `backend/evaluacion_llm_resultados_2026-12-01.json`; el smoke test nuevo, en `backend/evaluacion_llm_resultados_2026-12-01_esquema_corregido.json`. Tras reemplazar el enum numérico `nivel_fidelidad` por entero con límites, ambos casos completaron una repetición sin que se observara el error anterior. El informe previo a la instrumentación no atribuye cada llamada a un proveedor; las próximas corridas registrarán cada intento. Las 81 pruebas pasan. Faltan dos repeticiones por caso; puntaje ATS pendiente de T11.
 
 - [ ] **T27 — Pruebas de rendimiento y de despliegue en la nube**
   - Responsable: Centeno. Depende de: `T23`.
