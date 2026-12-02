@@ -15,8 +15,10 @@ from agente_cv.schemas.analysis import (
 from agente_cv.schemas.rewriting import ModoRigor, ReescrituraInput
 from agente_cv.schemas.verification import CambioVerificado, VerificacionInput
 from agente_cv.services.analyzers import CVAnalyzer, OfferAnalyzer
+from agente_cv.schemas.comparison import ComparacionInput, ResultadoComparacion
 from agente_cv.services.rewriter import SectionRewriter
 from agente_cv.services.verifier import ChangeVerifier
+from agente_cv.services.comparator import RuleComparator
 
 ProgressCallback = Callable[[str, str], Awaitable[None]]
 
@@ -40,6 +42,8 @@ class ResultadoPipelineAdaptacion(BaseModel):
     """Salida consolidada del flujo de análisis, reescritura y verificación."""
 
     puesto_detectado: str = ""
+    comparacion_inicial: ResultadoComparacion | None = None
+    puntaje_inicial: int | None = None
     empresa_detectada: str = ""
     oferta: OfertaAnalizada
     cv: CVAnalizado
@@ -60,6 +64,7 @@ class AdaptationPipelineService:
         self.cv_analyzer = CVAnalyzer(llm)
         self.rewriter = SectionRewriter(llm)
         self.verifier = ChangeVerifier(llm)
+        self.comparator = RuleComparator()
 
 
 
@@ -114,7 +119,12 @@ class AdaptationPipelineService:
             self.cv_analyzer.analyze,CVAnalisisInput(texto_enmascarado=cv_enmascarado)
         )
         oferta_analizada, cv_analizado = await asyncio.gather(oferta_task, cv_task)
-
+        comparacion_inicial = self.comparator.compare(
+            ComparacionInput(
+                cv=cv_analizado,
+                oferta=oferta_analizada,
+            )
+        )
         if on_progress:
             await on_progress("reescribiendo", "Generando propuestas por sección con trazabilidad...")
 
@@ -141,12 +151,12 @@ class AdaptationPipelineService:
                 rigor=rigor,
             ),
         )
-
         resultado = _build_result(
             oferta_analizada,
             cv_analizado,
             reescritura.advertencias,
             verificacion,
+            comparacion_inicial,
         )
 
         return self._restore_result(resultado, enmascarado.mapa)
@@ -159,6 +169,12 @@ class AdaptationPipelineService:
         rigor: ModoRigor,
         idioma: IdiomaDocumento,
     ) -> ResultadoPipelineAdaptacion:
+        comparacion_inicial = self.comparator.compare(
+            ComparacionInput(
+                cv=cv_analizado,
+                oferta=oferta_analizada,
+            )
+        )
         reescritura = self.rewriter.rewrite(
             ReescrituraInput(
                 texto_enmascarado=cv_texto,
@@ -176,7 +192,13 @@ class AdaptationPipelineService:
                 rigor=rigor,
             )
         )
-        return _build_result(oferta_analizada, cv_analizado, reescritura.advertencias, verificacion)
+        return _build_result(
+            oferta_analizada,
+            cv_analizado,
+            reescritura.advertencias,
+            verificacion,
+            comparacion_inicial,
+        )
 
     def _restore_result(
         self,
@@ -210,6 +232,7 @@ def _build_result(
     cv_analizado: CVAnalizado,
     advertencias: list[str],
     verificacion,
+    comparacion_inicial: ResultadoComparacion | None = None,
 ) -> ResultadoPipelineAdaptacion:
     cambios_salida = [
         _to_output_change(idx, cambio)
@@ -220,6 +243,12 @@ def _build_result(
         empresa_detectada=oferta_analizada.empresa,
         oferta=oferta_analizada,
         cv=cv_analizado,
+        comparacion_inicial=comparacion_inicial,
+        puntaje_inicial=(
+        comparacion_inicial.puntaje_inicial
+        if comparacion_inicial is not None
+        else None
+    ),
         cambios=cambios_salida,
         advertencias=advertencias,
         total_propuestos=verificacion.total_propuestos,
