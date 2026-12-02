@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import time
+from typing import Any
 
 from dotenv import load_dotenv
 
@@ -79,6 +80,9 @@ def resumir_ejecucion(
             "duracion_segundos": round(duracion_segundos, 3),
         }
 
+    if resultado is None:
+        raise ValueError("Se requiere un resultado o un error para resumir la ejecución.")
+
     cambios = resultado.cambios
     niveles = Counter(cambio.nivel_fidelidad for cambio in cambios)
     return {
@@ -95,9 +99,11 @@ def resumir_ejecucion(
 async def evaluar_caso(
     caso: CasoEvaluacion,
     pipeline: AdaptationPipelineService,
+    *,
+    repeticiones: int,
 ) -> dict[str, Any]:
     ejecuciones = []
-    for repeticion in range(1, REPETICIONES_POR_CASO + 1):
+    for repeticion in range(1, repeticiones + 1):
         inicio = time.perf_counter()
         try:
             resultado = await pipeline.run(
@@ -129,13 +135,23 @@ async def evaluar_caso(
     }
 
 
-async def ejecutar_evaluacion() -> dict[str, Any]:
+async def ejecutar_evaluacion(
+    repeticiones: int = REPETICIONES_POR_CASO,
+) -> dict[str, Any]:
+    if not 1 <= repeticiones <= REPETICIONES_POR_CASO:
+        raise ValueError(
+            f"Las repeticiones deben estar entre 1 y {REPETICIONES_POR_CASO}."
+        )
+
     pipeline = AdaptationPipelineService(LLMAdapter())
-    resultados = [await evaluar_caso(caso, pipeline) for caso in CASOS]
+    resultados = [
+        await evaluar_caso(caso, pipeline, repeticiones=repeticiones)
+        for caso in CASOS
+    ]
     return {
         "version": 1,
         "generado_en_utc": datetime.now(timezone.utc).isoformat(),
-        "repeticiones_por_caso": REPETICIONES_POR_CASO,
+        "repeticiones_por_caso": repeticiones,
         "datos": "Casos sintéticos. El informe no guarda textos de CV ni respuestas del LLM.",
         "puntaje_ats": None,
         "puntaje_pendiente": "T11: el comparador aún no está implementado.",
@@ -156,6 +172,13 @@ def main(argv: list[str] | None = None) -> int:
         help="Confirma que autorizas llamadas reales al proveedor LLM y posible consumo de cuota.",
     )
     parser.add_argument(
+        "--repeticiones",
+        type=int,
+        choices=range(1, REPETICIONES_POR_CASO + 1),
+        default=REPETICIONES_POR_CASO,
+        help=f"Repeticiones por caso (1-{REPETICIONES_POR_CASO}; por defecto: {REPETICIONES_POR_CASO}).",
+    )
+    parser.add_argument(
         "--salida",
         type=Path,
         help="Ruta opcional para guardar el informe JSON sin textos de CV ni respuestas del LLM.",
@@ -169,7 +192,7 @@ def main(argv: list[str] | None = None) -> int:
     if not any(os.getenv(name) for name in ("GEMINI_API_KEY", "GROQ_API_KEY")):
         parser.error("Configura GEMINI_API_KEY o GROQ_API_KEY en backend/.env.")
 
-    informe = asyncio.run(ejecutar_evaluacion())
+    informe = asyncio.run(ejecutar_evaluacion(args.repeticiones))
     contenido = json.dumps(informe, ensure_ascii=False, indent=2)
 
     if args.salida:

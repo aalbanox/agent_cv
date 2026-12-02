@@ -1,8 +1,12 @@
+import asyncio
 from types import SimpleNamespace
+
+import pytest
 
 from evaluacion_llm import (
     CASOS,
     REPETICIONES_POR_CASO,
+    evaluar_caso,
     resumir_ejecucion,
 )
 
@@ -55,3 +59,31 @@ def test_resumen_de_error_no_expone_el_mensaje_del_proveedor():
         "tipo_error": "RuntimeError",
         "duracion_segundos": 0.25,
     }
+
+
+def test_resumen_exige_resultado_o_error():
+    with pytest.raises(ValueError, match="Se requiere un resultado o un error"):
+        resumir_ejecucion(repeticion=1, duracion_segundos=0.1)
+
+
+def test_evaluar_caso_respeta_el_limite_de_repeticiones():
+    class PipelineFalso:
+        def __init__(self):
+            self.llamadas = 0
+
+        async def run(self, **_):
+            self.llamadas += 1
+            return SimpleNamespace(
+                cambios=[],
+                total_propuestos=0,
+                total_bloqueados=0,
+                total_reintentos=0,
+            )
+
+    pipeline = PipelineFalso()
+    resumen = asyncio.run(
+        evaluar_caso(CASOS[0], pipeline, repeticiones=1)
+    )
+
+    assert pipeline.llamadas == 1
+    assert len(resumen["ejecuciones"]) == 1

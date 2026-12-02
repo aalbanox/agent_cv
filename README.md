@@ -29,8 +29,12 @@ src/
   services/         Servicios de autenticación y adaptación del frontend
 ```
 
-La carpeta `Cronograma/` está excluida de Git por el `.gitignore` raíz. La hoja de
-ruta se usa localmente para el seguimiento del equipo.
+La carpeta `Cronograma/` contiene la hoja de ruta del proyecto y se versiona para
+mantener compartido el seguimiento del equipo.
+
+El [registro de uso de IA](REGISTRO_USO_IA.md) conserva las contribuciones que se
+han podido documentar; no representa un registro completo del equipo hasta que
+cada integrante agregue su parte.
 
 ## Backend
 
@@ -190,13 +194,16 @@ La aplicación de desarrollo de Vite queda disponible normalmente en
 
 ### Evaluación manual del LLM
 
-`backend/evaluacion_llm.py` ejecuta seis pipelines sobre casos sintéticos y puede
-consumir muchas llamadas y cuota de los proveedores. Solo ejecútalo con
-`--confirmar-llamadas-externas`; no es parte de las pruebas automáticas. No produce
-puntaje ATS porque T11 aún no está implementado. El modelo `gemini-2.5-flash`
-respondió `404 NOT_FOUND` en la prueba local del 29 de noviembre de 2026; el
-ejemplo de configuración usa ahora `gemini-3.5-flash-lite`, pero ese modelo aún
-no se ha validado con una llamada real desde este repositorio.
+`backend/evaluacion_llm.py` usa dos casos sintéticos. Por defecto ejecuta tres
+repeticiones por caso y puede consumir varias llamadas y cuota. Solo ejecútalo con
+`--confirmar-llamadas-externas`. Para una prueba de bajo consumo, `--repeticiones 1`
+ejecuta cada caso una vez; esta opción no completa el criterio de tres repeticiones
+de T26. El informe de la prueba de bajo consumo del 01/12/2026 está en
+`backend/evaluacion_llm_resultados_2026-12-01.json`. Ambas ejecuciones terminaron;
+Gemini registró un error de validación del enum `nivel_fidelidad` y el flujo de
+respaldo permitió completar los casos. No se calcula puntaje ATS porque T11 sigue
+pendiente. Gemini `gemini-2.5-flash` había respondido `404 NOT_FOUND` el 29 de
+noviembre de 2026.
 
 ## Pruebas y verificaciones
 
@@ -216,11 +223,12 @@ npm run build
 npm run lint
 ```
 
-La suite local pasó 77 pruebas en Python 3.14; `compileall`, `npm run build` y
+La suite local pasó 79 pruebas en Python 3.14; `compileall`, `npm run build` y
 `npm run lint` también terminaron correctamente. Quedaron dos avisos de
-deprecación en dependencias. Las pruebas usan dobles simulados para el LLM y no
-validan credenciales, cuotas, respuestas de proveedores reales, PostgreSQL ni
-despliegue. Python 3.12 sigue siendo la versión objetivo pendiente de validar.
+deprecación en dependencias. Las pruebas automáticas usan dobles simulados para
+el LLM. Además, solo se hizo una ejecución por cada caso sintético con proveedores
+reales; esto no valida estabilidad, cuotas, PostgreSQL ni despliegue. Python 3.12
+sigue siendo la versión objetivo pendiente de validar.
 
 ## Estado de integración y pendientes
 
@@ -249,9 +257,14 @@ despliegue. Python 3.12 sigue siendo la versión objetivo pendiente de validar.
 - **Integración pendiente:** conectar extracción/carga de CV, SSE, resultados,
   decisiones y exportación real entre interfaz y backend. El contrato v1 no implica
   que esos endpoints existan.
-- **Evaluación pendiente:** T11 debe aportar un comparador ATS antes de publicar
-  puntajes. Faltan pruebas de extremo a extremo y validación con PostgreSQL real,
-  proveedores LLM, CI, Docker y despliegue.
+- **Evaluación pendiente:** T26 solo tiene una ejecución real por caso, no las tres
+  requeridas. La prueba registró un error de esquema del proveedor principal
+  Gemini; revisar la compatibilidad del enum `nivel_fidelidad`. T11 debe aportar
+  un comparador ATS antes de publicar puntajes. También faltan pruebas de extremo
+  a extremo, PostgreSQL real, CI, Docker y despliegue.
+- **Auditoría de interfaz:** la revisión visual detectó ocho hallazgos sin corregir.
+  Los cambios de UI esperan aprobación por número. Consulta
+  [la auditoría](anti-slop/audit-001-2026-12-01.md).
 
 No hay un `docker-compose` ni una configuración CI versionada en el repositorio
 revisado. No se ha desplegado el sistema en producción. No usar la experiencia
