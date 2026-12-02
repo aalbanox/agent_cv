@@ -20,7 +20,7 @@ from agente_cv.ports.llm import InvalidLLMResponse, LLMPort
 from agente_cv.services.orchestrator import OrchestratorService
 from agente_cv.services.pipeline import AdaptationPipelineService
 from agente_cv.services._llm_helpers import StructuredOutputError, invoke_structured
-
+from agente_cv.core.auth import get_current_user
 
 class _DemoSchema(BaseModel):
     titulo: str
@@ -442,7 +442,12 @@ class TestAdaptationSSEEndpoint(unittest.TestCase):
 
         app = FastAPI()
         app.include_router(router)
+
         app.dependency_overrides[get_pipeline] = FakePipeline
+        app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id="usuario-prueba"
+        )
+
         client = TestClient(app)
 
         response = client.post(

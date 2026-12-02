@@ -8,8 +8,8 @@ const getApiBaseUrl = () => {
 
 export const loginUsuario = async (email, password) => {
   const cleanEmail = typeof email === 'string' ? email.trim() : '';
-  if (!cleanEmail || !cleanEmail.includes('@') || typeof password !== 'string' || password.length < 6) {
-    throw new Error('Credenciales inválidas. La contraseña debe tener al menos 6 caracteres.');
+  if (!cleanEmail || !cleanEmail.includes('@') || typeof password !== 'string' || password.length < 8) {
+    throw new Error('Credenciales inválidas. La contraseña debe tener al menos 8 caracteres.');
   }
 
   const apiUrl = getApiBaseUrl();
@@ -20,7 +20,8 @@ export const loginUsuario = async (email, password) => {
       body: JSON.stringify({ correo: cleanEmail, contrasena: password }),
     });
     if (!response.ok) {
-      throw new Error('Correo o contraseña incorrectos.');
+      const body = await response.json().catch(() => ({}));
+      throw new Error(body.detail || 'Correo o contraseña incorrectos.');
     }
     return response.json();
   }
@@ -37,12 +38,12 @@ export const registrarUsuario = async (nombre, email, password, codigoInvitacion
   const cleanEmail = typeof email === 'string' ? email.trim() : '';
   const cleanCodigo = typeof codigoInvitacion === 'string' ? codigoInvitacion.trim() : '';
 
-  if (!cleanNombre || !cleanEmail || !cleanEmail.includes('@') || typeof password !== 'string' || password.length < 6) {
-    throw new Error('Completa todos los campos (contraseña mín. 6 caracteres).');
+  if (!cleanNombre || !cleanEmail || !cleanEmail.includes('@') || typeof password !== 'string' || password.length < 8) {
+    throw new Error('Completa todos los campos (contraseña mín. 8 caracteres).');
   }
 
-  if (cleanCodigo && cleanCodigo.length < 4) {
-    throw new Error('El código de invitación debe tener al menos 4 caracteres.');
+  if (!cleanCodigo) {
+    throw new Error('El código de invitación es obligatorio.');
   }
 
   const apiUrl = getApiBaseUrl();
@@ -58,7 +59,8 @@ export const registrarUsuario = async (nombre, email, password, codigoInvitacion
       }),
     });
     if (!response.ok) {
-      throw new Error('No se pudo crear la cuenta.');
+      const body = await response.json().catch(() => ({}));
+      throw new Error(body.detail || 'No se pudo crear la cuenta.');
     }
     return response.json();
   }
@@ -71,7 +73,7 @@ export const registrarUsuario = async (nombre, email, password, codigoInvitacion
       nombre: cleanNombre,
       email: cleanEmail,
       rol: 'postulante',
-      codigoInvitacion: cleanCodigo || null,
+      codigoInvitacion: cleanCodigo,
       modoDemo: true,
     },
   };

@@ -24,11 +24,13 @@ Alcance: autenticación, adaptación persistida, decisiones y exportación. Este
   "nombre": "Nombre de la persona",
   "correo": "persona@example.test",
   "contrasena": "secreto",
-  "codigo_invitacion": null
+  "codigo_invitacion": "CODIGO-VALIDO"
 }
 ```
 
-`codigo_invitacion` es opcional, sujeto a las reglas de invitación acordadas para T05. El rol inicial lo asigna el servidor; el cliente no puede registrarse como administrador.
+El código de invitación es obligatorio, debe estar vigente y tener usos
+disponibles. El rol inicial lo asigna el servidor; el cliente no puede registrarse
+como administrador.
 
 Respuesta `201`:
 
@@ -56,7 +58,12 @@ Respuesta `201`:
 }
 ```
 
-Respuesta `200`: mismo esquema que registro. Errores de credenciales deben ser genéricos y no revelar si una cuenta existe.
+Respuesta `200`: mismo esquema que registro. Errores de credenciales son
+genéricos y no revelan si una cuenta existe.
+
+### `GET /api/v1/auth/me`
+
+Requiere Bearer token. Devuelve los datos públicos de la persona autenticada.
 
 ### `DELETE /api/v1/auth/cuenta`
 
@@ -200,18 +207,17 @@ Después de comenzar SSE, el servidor conserva el HTTP `200` del stream y report
 - El borrado de cuenta elimina CV, mapa, adaptaciones, decisiones y versiones del propietario conforme a las relaciones de base de datos.
 - Los registros de ejecución contienen solo métricas estructuradas permitidas, sin texto del CV.
 
-## Cambios de persistencia requeridos
+## Estado de persistencia
 
-Los modelos actuales no cubren todos los campos de este contrato. Antes de implementar las rutas hacen falta migraciones coordinadas para:
-
-- Añadir el nombre de usuario requerido por registro y perfil.
-- Guardar el mapa reversible cifrado y asociado al CV propietario.
-- Cifrar el archivo original antes de persistirlo en `CV.archivo`.
-- Guardar `motivo` y `razon_verificacion` por cambio para reconstruir el resultado persistido.
-- Definir el ciclo de vida y rotación de la clave de cifrado. La clave se configura fuera de Git y nunca se devuelve a clientes.
+- T08 y las migraciones `0002` y `0003` guardan el original y el mapa reversible
+  cifrados, y añaden el nombre requerido para el perfil de usuario.
+- Aún falta guardar `motivo` y `razon_verificacion` por cambio para reconstruir
+  resultados persistidos.
+- La clave se configura fuera de Git y nunca se devuelve a clientes. Definir su
+  ciclo de rotación sigue pendiente.
 
 ## Compatibilidad y alcance pendiente
 
 - `POST /api/adaptar` permanece temporalmente como contrato JSON sin persistencia para pruebas o compatibilidad. La interfaz nueva consume `/api/v1/adaptaciones`.
-- La autenticación real, los permisos, la persistencia del mapa, el comparador T11, los endpoints de decisión/exportación y la conexión frontend son trabajo pendiente; este documento no afirma que estén implementados.
+- T05 implementa registro/login JWT, validación de roles, invitaciones obligatorias y autenticación de las rutas activas. La gestión de invitaciones, borrado de cuenta, comparador T11, endpoints de decisiones/exportación y el flujo de adaptación persistido siguen pendientes.
 - Los responsables revisan este contrato antes de modificar sus módulos: Diego Alejandro Cruz Arce (auth/API/decisiones), Rodrigo Adrián Nuñez Inga (parser/exportación/persistencia), Gonzalo Mario Centeno Alanocca (SSE/orquestación) y Albano Arévalo Gatty (consumo frontend). Victor Manuel Valencia Gomez mantiene el contrato y coordina las pruebas de integración.

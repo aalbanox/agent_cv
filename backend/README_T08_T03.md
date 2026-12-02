@@ -8,10 +8,9 @@ T08 incorpora el perfil maestro de CV:
 - `GET /api/v1/cvs/{cv_id}`: consulta un CV del propietario.
 - `DELETE /api/v1/cvs/{cv_id}`: elimina el CV y sus dependencias relacionadas.
 
-Las rutas permanecen cerradas con HTTP 401 mientras `current_user_id()` no esté
-conectado a T05. La autenticación es responsabilidad de Diego Alejandro Cruz
-Arce (Cruz). No se debe reemplazar este cierre por un identificador enviado por
-el cliente ni habilitar la carga de CV reales antes de integrar autenticación.
+Las rutas requieren Bearer JWT. T05 conecta `current_user_id()` a la identidad
+validada del usuario, implementado por Diego Alejandro Cruz Arce (Cruz). Nunca se
+debe reemplazar esta protección por un identificador enviado por el cliente.
 
 ## Clave de cifrado
 
@@ -25,8 +24,9 @@ python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().d
 La clave debe mantenerse estable mientras existan CV cifrados. Antes de ejecutar
 la migración `0002` en una base con CV anteriores, configura esa clave: la
 migración cifra los archivos existentes y falla explícitamente si falta o no es
-válida. La reversión de `0002` se rechaza mientras queden filas de CV para evitar
-volver a guardar archivos en texto plano.
+válida. La migración `0003` agrega el nombre requerido por el registro T05. La
+reversión de `0002` se rechaza mientras queden filas de CV para evitar volver a
+guardar archivos en texto plano.
 
 ## Validacion
 

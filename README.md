@@ -5,10 +5,9 @@ oferta y el CV, propone cambios con trazabilidad hacia el texto original y verif
 la fidelidad de cada propuesta. El objetivo es no añadir experiencia, habilidades,
 métricas ni datos que la persona no haya proporcionado.
 
-> **Estado del repositorio:** la rama `Valencia` incorpora T08 desde Nuñez. La
-> integración completa entre frontend y backend, la autenticación de servidor y
-> el despliegue siguen pendientes. Las sugerencias generadas por modelos requieren
-> revisión humana.
+> **Estado del repositorio:** `Valencia` integra T08 y la autenticación T05.
+> La conexión completa entre frontend y backend y el despliegue siguen pendientes.
+> Las sugerencias generadas por modelos requieren revisión humana.
 
 ## Estructura
 
@@ -66,16 +65,19 @@ garantía de anonimización; puede dejar datos personales sin detectar. El endpo
 - `GET /api/health`: comprobación básica de disponibilidad.
 - `POST /api/adaptar`: recibe `cv_texto`, `oferta_texto` y, opcionalmente,
   `rigor` (`moderado` o `estricto`) e `idioma` (`es` o `en`). Devuelve eventos SSE
-  con estados del análisis, reescritura, verificación y resultado.
+  con estados del análisis, reescritura, verificación y resultado. Requiere un
+  Bearer JWT válido.
 - T08 define `POST /api/v1/cvs`, `GET /api/v1/cvs`, `GET /api/v1/cvs/{cv_id}` y
-  `DELETE /api/v1/cvs/{cv_id}` para gestionar CV. Todas responden HTTP 401 hasta
-  que T05 conecte una identidad autenticada.
+  `DELETE /api/v1/cvs/{cv_id}` para gestionar CV. Requieren Bearer JWT y limitan
+  el acceso al propietario.
+- T05 añade `POST /api/v1/auth/registro`, `POST /api/v1/auth/login` y
+  `GET /api/v1/auth/me`. El registro requiere código de invitación vigente.
 
-El endpoint aplica un límite en memoria de 10 solicitudes por minuto y dirección
-IP. `API_ACCESS_TOKEN` permite exigir un token Bearer compartido si se configura;
-si está vacío, el endpoint no exige autenticación. Esto no sustituye la
-autenticación de usuarios, que todavía no está integrada en el backend. El límite
-en memoria tampoco coordina varias instancias del servicio.
+`/api/adaptar` aplica un límite en memoria de 10 solicitudes por minuto y
+dirección IP. Requiere autenticación JWT. Si `API_ACCESS_TOKEN` está configurado,
+también exige el encabezado `X-API-Access-Token`; este secreto compartido no
+sustituye la identidad del usuario. El límite en memoria tampoco coordina varias
+instancias del servicio.
 
 `/api/adaptar` no persiste el resultado ni decisiones, y todavía no está conectado
 al flujo de carga del frontend. El contrato de `backend/CONTRATO_API_V1.md` describe
@@ -89,11 +91,11 @@ CV PDF/DOCX, con extracción de texto, enmascaramiento y almacenamiento del arch
 original y del mapa reversible cifrados con Fernet. La ruta de análisis puede usar
 el texto enmascarado; la restauración del mapa se reserva para exportación.
 
-Las rutas de T08 permanecen cerradas con HTTP 401 hasta que T05 integre
-autenticación de usuarios. `RegexMasker` está conectado, pero sus patrones son una
-protección parcial, no una garantía de anonimización. La base de datos no está
-integrada todavía con el flujo de adaptación `/api/adaptar`, y la carga del
-frontend sigue siendo una demostración.
+T05 conecta autenticación con JWT y protege `/api/adaptar` y las rutas T08.
+`RegexMasker` está conectado, pero sus patrones son una protección parcial, no
+una garantía de anonimización. La base de datos no está integrada todavía con el
+flujo de adaptación `/api/adaptar`, y la carga del frontend sigue siendo una
+demostración.
 
 No se ha verificado PostgreSQL en vivo, Neon, Render ni Cloudflare Pages. La
 migración `0002` cifra archivos originales existentes y requiere `CV_MASK_KEY`
@@ -137,6 +139,8 @@ GROQ_MODEL=openai/gpt-oss-120b
 ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 API_ACCESS_TOKEN=
 CV_MASK_KEY=
+JWT_SECRET_KEY=
+JWT_ACCESS_TOKEN_MINUTES=30
 ```
 
 No uses valores reales de claves en `.env.example` ni los subas al repositorio.
@@ -150,8 +154,19 @@ python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().d
 ```
 
 Configura la clave en `backend/.env` antes de cargar CV. Para bases de datos con
-CV previos, configúrala antes de ejecutar la migración `0002`. Después inicia la
-API desde `backend/`:
+CV previos, configúrala antes de ejecutar la migración `0002`.
+
+Genera también `JWT_SECRET_KEY` con un valor aleatorio y privado:
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+No uses el valor de ejemplo ni subas estas claves al repositorio. Para conectar
+la autenticación del frontend, configura `VITE_API_URL` y
+`VITE_AUTH_ENDPOINT_READY=true` en el entorno de Vite.
+
+Después inicia la API desde `backend/`:
 
 ```powershell
 python -m alembic upgrade head
@@ -201,8 +216,8 @@ npm run build
 npm run lint
 ```
 
-La suite local pasó 59 pruebas en Python 3.14; `compileall`, `npm run build` y
-`npm run lint` también terminaron correctamente. Se observaron dos avisos de
+La suite local pasó 77 pruebas en Python 3.14; `compileall`, `npm run build` y
+`npm run lint` también terminaron correctamente. Quedaron dos avisos de
 deprecación en dependencias. Las pruebas usan dobles simulados para el LLM y no
 validan credenciales, cuotas, respuestas de proveedores reales, PostgreSQL ni
 despliegue. Python 3.12 sigue siendo la versión objetivo pendiente de validar.
@@ -210,9 +225,9 @@ despliegue. Python 3.12 sigue siendo la versión objetivo pendiente de validar.
 ## Estado de integración y pendientes
 
 - **Backend disponible:** análisis, reescritura y verificación sobre texto por
-  `/api/adaptar`, eventos SSE, validación Pydantic, adaptador Gemini/Groq y
-  enmascaramiento regex. El token Bearer es opcional y compartido; si no se
-  configura, el endpoint no autentica al usuario.
+  `/api/adaptar`, eventos SSE, adaptador Gemini/Groq y enmascaramiento regex.
+  T05 implementa registro/login JWT, validación de invitaciones, `/me` y control
+  de identidad/roles. El registro requiere código de invitación.
 - **Frontend en modo de demostración:** el registro e inicio de sesión generan
   sesiones locales cuando no está activada una API de autenticación. La pantalla
   de carga no extrae ni envía el archivo; el progreso y las propuestas son
@@ -222,13 +237,15 @@ despliegue. Python 3.12 sigue siendo la versión objetivo pendiente de validar.
 - **Rutas de interfaz pendientes:** los enlaces de recuperación, privacidad y
   términos no están registrados en `App.jsx`.
 - **T08 integrado desde Nuñez:** incluye carga, listado, consulta y borrado de CV,
-  parser PDF/DOCX, `RegexMasker` y cifrado de originales y mapa reversible. La
-  migración también cifra archivos existentes y falla si falta la clave. T05,
-  autenticación a cargo de Diego Alejandro Cruz Arce (Cruz), debe completarse
-  antes de habilitar el acceso.
+  parser PDF/DOCX, `RegexMasker` y cifrado de originales y mapa reversible. Las
+  rutas usan la identidad JWT de T05. La migración cifra archivos existentes y
+  falla si falta la clave.
 - **Privacidad pendiente:** el enmascaramiento regex no detecta toda PII. Aunque
-  T08 aplica aislamiento por propietario en el repositorio, las rutas responden
-  HTTP 401 mientras no exista autenticación real; no deben usarse con CV reales.
+  las rutas autentican y aíslan por propietario, no se debe cargar CV reales en
+  producción hasta validar PostgreSQL, gestión de claves, TLS y despliegue.
+- **T05 parcialmente integrado:** registro, login, JWT y autenticación de rutas
+  están implementados. Falta crear/administrar códigos de invitación y el
+  endpoint acordado de eliminación de cuenta.
 - **Integración pendiente:** conectar extracción/carga de CV, SSE, resultados,
   decisiones y exportación real entre interfaz y backend. El contrato v1 no implica
   que esos endpoints existan.
@@ -238,8 +255,8 @@ despliegue. Python 3.12 sigue siendo la versión objetivo pendiente de validar.
 
 No hay un `docker-compose` ni una configuración CI versionada en el repositorio
 revisado. No se ha desplegado el sistema en producción. No usar la experiencia
-actual como un servicio de producción ni cargar CV reales hasta completar los
-controles de autenticación, privacidad y almacenamiento.
+actual como un servicio de producción ni cargar CV reales hasta validar los
+controles de autenticación, privacidad, almacenamiento y despliegue.
 
 ## Ramas
 

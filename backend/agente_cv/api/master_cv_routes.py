@@ -1,4 +1,4 @@
-"""CU02 / T08. Cruz debe conectar las dos dependencias de seguridad."""
+"""Rutas T08 del perfil maestro protegidas por autenticación JWT."""
 import logging
 import os
 from datetime import datetime
@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from agente_cv.adapters.masker import RegexMasker
 from agente_cv.adapters.parser import DocumentParser, InvalidCV, MAX_BYTES
 from agente_cv.adapters.repository import SQLRepository
+from agente_cv.core.auth import get_current_user
 from agente_cv.db.models import Usuario
 from agente_cv.db.session import database_url, make_engine, session_factory
 from agente_cv.ports.masker import MaskerPort
@@ -28,9 +29,8 @@ class PerfilCV(BaseModel):
     fecha: datetime
 
 
-def current_user_id() -> str:
-    """Punto de integración T05; nunca confiar en un header de identidad del cliente."""
-    raise HTTPException(401, 'Se requiere una sesión autenticada.')
+def current_user_id(usuario: Usuario = Depends(get_current_user)) -> str:
+    return usuario.id
 
 
 def get_masker() -> MaskerPort:
