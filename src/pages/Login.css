@@ -152,7 +152,7 @@
 }
 
 .login-field input::placeholder {
-  color: #a1a1aa;
+  color: var(--ink-muted);
 }
 
 .login-field input:hover:not(:disabled) {
@@ -174,16 +174,16 @@
 }
 
 .login-password-wrapper input {
-  padding-right: 42px;
+  padding-right: 49px;
 }
 
 .login-eye-btn {
   position: absolute;
-  right: 8px;
+  right: 2px;
   top: 50%;
   transform: translateY(-50%);
-  width: 30px;
-  height: 30px;
+  width: 44px;
+  height: 44px;
   border: none;
   background: transparent;
   color: var(--ink-muted);
