@@ -1,8 +1,8 @@
 # Contrato de integración AgenteCV v1
 
-Estado: contrato acordado e implementado localmente; el frontend consume los
-endpoints y su recorrido se verificó con respuestas simuladas. Falta la prueba
-conjunta contra el backend real, PostgreSQL y proveedores reales.
+Estado: contrato acordado e implementado localmente. La rama de Albano registra
+un recorrido en Edge contra FastAPI, SQLite y un proveedor real; no se repitió
+durante esta actualización. PostgreSQL y el despliegue siguen sin validación.
 Alcance: autenticación, adaptación persistida, decisiones y exportación.
 
 ## Reglas comunes
@@ -231,9 +231,9 @@ Después de comenzar SSE, el servidor conserva el HTTP `200` del stream y report
   de T11. La API v1 oculta los puntajes preliminares mientras RN09 siga pendiente.
 - La ruta de adaptación, las decisiones y la exportación están implementadas y
   cubiertas con pruebas de API sobre SQLite y un pipeline simulado. El consumo
-  frontend se verificó en navegador con respuestas simuladas, sin llamadas a
-  proveedores LLM. No se ha validado todavía el flujo conjunto contra el backend
-  real, PostgreSQL ni proveedores LLM reales.
+  frontend contra FastAPI y SQLite está reportado en la rama de Albano. Esta
+  actualización corrió verificaciones automatizadas con dobles, sin llamadas
+  LLM. PostgreSQL y el despliegue siguen pendientes.
 - La clave se configura fuera de Git y nunca se devuelve a clientes. Definir su
   ciclo de rotación sigue pendiente.
 
@@ -241,11 +241,13 @@ Después de comenzar SSE, el servidor conserva el HTTP `200` del stream y report
 
 - `POST /api/adaptar` permanece temporalmente como contrato JSON sin persistencia para pruebas o compatibilidad. La interfaz nueva consume `/api/v1/adaptaciones`.
 - T05 implementa registro/login JWT, validación de roles, invitaciones obligatorias y autenticación de las rutas activas. Los administradores pueden crear, consultar y revocar invitaciones; la cuenta autenticada puede eliminarse con `DELETE /api/v1/auth/cuenta`.
+- Para instalaciones locales en SQLite, `backend/bootstrap_admin.py` permite
+  promover interactivamente la primera cuenta registrada. El comando no opera
+  sobre PostgreSQL y no reemplaza la autenticación administrativa de la API.
 - T11 está integrado de forma preliminar en `/api/adaptar`, con ponderación y
   tratamiento de evidencia ausente definidos y probados; falta validar la
   interpretación completa de RN09 antes de publicar un puntaje definitivo. La
   API persistida v1 no expone los puntajes preliminares.
-- Falta ejecutar la interfaz conectada al flujo persistido real y validar las
-  migraciones y decisiones/exportación en PostgreSQL y con el pipeline/proveedores
-  reales.
+- Falta repetir el recorrido integrado para el cierre del equipo y validar las
+  migraciones y decisiones/exportación en PostgreSQL y en el entorno desplegado.
 - Los responsables revisan este contrato antes de modificar sus módulos: Diego Alejandro Cruz Arce (auth/API/decisiones), Rodrigo Adrián Nuñez Inga (parser/exportación/persistencia), Gonzalo Mario Centeno Alanocca (SSE/orquestación) y Albano Arévalo Gatty (consumo frontend). Victor Manuel Valencia Gomez mantiene el contrato y coordina las pruebas de integración.

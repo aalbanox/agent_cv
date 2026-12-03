@@ -191,6 +191,19 @@ python main.py
 La API escucha por defecto en `http://127.0.0.1:8000`. Si no hay proveedor LLM
 configurado, las llamadas a `/api/adaptar` no podrán generar resultados.
 
+El registro requiere una invitación. En una instalación local nueva, una
+persona debe registrarse primero con una invitación válida. Para habilitar la
+administración inicial, promueve esa cuenta localmente:
+
+```powershell
+python bootstrap_admin.py persona@example.com
+```
+
+Confirma escribiendo el correo exacto cuando se solicite. Este comando solo
+funciona con SQLite local y solo promueve al primer administrador. Luego podrá
+crear y revocar invitaciones desde `http://127.0.0.1:8000/docs`, en las rutas
+`/admin/invitaciones`.
+
 ### PostgreSQL local con Docker Compose
 
 Desde la raíz, crea `.env` a partir de `compose.env.example`, reemplaza los
@@ -280,15 +293,14 @@ npm run build
 npm run lint
 ```
 
-La suite local pasó 120 pruebas en Python 3.14 y `compileall` terminó
+La suite local pasó 126 pruebas en Python 3.14 y `compileall` terminó
 correctamente; `docker compose config --quiet` valida la configuración Compose.
-El lint y el build frontend pasan. El recorrido en navegador con respuestas
-simuladas cubrió login, carga, SSE, consulta, decisión y descarga PDF/DOCX, sin
-errores de consola. No prueba la conexión con el backend real. Quedaron tres
-advertencias de deprecación en dependencias. Las pruebas de backend usan dobles
-para el LLM; recorren `/api/adaptar` y T14 sin llamadas externas. La evaluación
-real usó casos sintéticos y encontró
-respuestas HTTP 429 en Gemini, con respaldo exitoso de Groq; no valida
+El lint y el build frontend pasan. La rama de Albano registra un recorrido en
+Edge contra FastAPI y SQLite con un proveedor real; no se repitió esa prueba ni
+se hicieron llamadas LLM durante esta actualización. Las pruebas automatizadas
+usan dobles para el LLM. Quedaron dos advertencias de deprecación en
+dependencias. La evaluación histórica registró respuestas HTTP 429 en Gemini,
+con respaldo exitoso de Groq; no valida
 estabilidad general, PostgreSQL ni despliegue. Python 3.12 sigue pendiente.
 
 ## Estado de integración y pendientes
@@ -299,13 +311,13 @@ estabilidad general, PostgreSQL ni despliegue. Python 3.12 sigue pendiente.
   T05 implementa registro/login JWT, validación de invitaciones, `/me` y control
   de identidad/roles. El registro requiere código de invitación; un administrador
   puede crear, listar y revocar códigos desde `/admin/invitaciones`.
-- **Frontend integrado, pendiente de prueba con servidor real:** autenticación,
-  carga multipart, progreso SSE, consulta de la propuesta, decisiones y
-  exportación PDF/DOCX usan los endpoints v1. El recorrido pasó en navegador con
-  respuestas simuladas; falta ejecutarlo conectado al backend local. No se
-  muestran puntajes ATS mientras RN09 siga pendiente.
-- **Rutas de interfaz pendientes:** los enlaces de recuperación, privacidad y
-  términos no están registrados en `App.jsx`.
+- **Frontend integrado:** autenticación, carga multipart, progreso SSE, consulta
+  de la propuesta, decisiones y exportación PDF/DOCX usan los endpoints v1. La
+  rama de Albano registra la prueba local con FastAPI, SQLite y un proveedor
+  real. La recuperación de contraseña aún no está implementada.
+- **Administración local:** las rutas de invitaciones requieren rol administrador.
+  `backend/bootstrap_admin.py` permite promover la primera cuenta registrada de
+  SQLite a administrador; no existe una pantalla de administración.
 - **T08 integrado desde Nuñez:** incluye carga, listado, consulta y borrado de CV,
   parser PDF/DOCX, `RegexMasker` y cifrado de originales y mapa reversible. Las
   rutas usan la identidad JWT de T05. La migración cifra archivos existentes y
@@ -315,11 +327,12 @@ estabilidad general, PostgreSQL ni despliegue. Python 3.12 sigue pendiente.
   producción hasta validar PostgreSQL, gestión de claves, TLS y despliegue.
 - **T05 backend integrado:** registro, login, JWT, autenticación de rutas,
   creación/listado/revocación de invitaciones y eliminación de cuenta están
-  implementados y cubiertos localmente.
+  implementados y cubiertos localmente. La primera cuenta administradora se
+  habilita con el comando local documentado arriba.
 - **T14 backend integrado localmente:** archivo, SSE, persistencia, decisiones y
   exportación están probados con SQLite. El frontend recorrió esas rutas en Edge
-  con el backend local y un proveedor real. Queda por validar el recorrido en
-  PostgreSQL y en el entorno desplegado.
+  con el backend local y un proveedor real, según la evidencia registrada en la
+  rama de Albano. Queda validar el entorno PostgreSQL y el despliegue.
 - **T11 integrado, pendiente de validación:** `RuleComparator` compara requisitos,
   evidencia y brechas en el pipeline. Pondera 60 % requisitos obligatorios,
   25 % deseables, 7.5 % nivel/experiencia y 7.5 % formación; redistribuye los
@@ -331,8 +344,9 @@ estabilidad general, PostgreSQL ni despliegue. Python 3.12 sigue pendiente.
   T26 y se registró la procedencia de las llamadas. Gemini devolvió HTTP 429 en
   13 intentos y Groq completó esos respaldos. El informe T26 mantiene el puntaje
   ATS como `null` porque es anterior a T11; no se repitieron llamadas LLM.
-  Falta validar RN09 completa y la prueba de extremo a extremo con backend real,
-  además de PostgreSQL real, CI, Docker y despliegue.
+  Falta validar RN09 completa y que el equipo revise/cierre la prueba integrada
+  local reportada en la rama de Albano, además de PostgreSQL real, CI, Docker y
+  despliegue.
 - **Auditoría de interfaz:** la revisión visual detectó ocho hallazgos sin corregir.
   Los cambios de UI esperan aprobación por número. Consulta
   [la auditoría](anti-slop/audit-001-2026-12-01.md).
