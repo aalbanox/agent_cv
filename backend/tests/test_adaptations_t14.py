@@ -33,7 +33,7 @@ class FakeMasker:
 
 
 class FakePipeline:
-    async def run(self, *, cv_texto, oferta_texto, rigor, idioma, on_progress=None):
+    async def run(self, *, cv_texto, oferta_texto, rigor, idioma, on_progress=None, **_):
         assert "persona@example.test" not in cv_texto
         assert "[EMAIL]" in cv_texto
         if on_progress:
@@ -136,6 +136,7 @@ def api_setup(tmp_path, monkeypatch):
             master_cv_routes.get_session: session_dependency,
             master_cv_routes.get_masker: FakeMasker,
             routes.verify_rate_limit: lambda: None,
+            routes.verify_read_rate_limit: lambda: None,
             adaptations.get_pipeline: lambda: FakePipeline(),
         }
     )
@@ -214,7 +215,7 @@ def test_persist_decide_and_export_without_storing_personal_data(api_setup):
             f"/api/v1/adaptaciones/{adaptation_id}/exportar",
             json={"formato": "docx", "longitud": "corta"},
         ).status_code
-        == 422
+        == 409
     )
     decision = client.patch(
         f"/api/v1/adaptaciones/{adaptation_id}/cambios/{change_id}",
@@ -314,21 +315,25 @@ def test_pipeline_failure_returns_sse_error_without_persisting_cv(api_setup, cap
         assert session.query(Adaptacion).count() == 0
 
 
-def test_adaptation_routes_enforce_rate_limit(api_setup):
+def test_creation_and_reading_have_separate_rate_limits(api_setup):
     client, _, _, _, _, _ = api_setup
     completed = final_sse_event(start_adaptation(client))
-    adaptation_id = completed["adaptacion_id"]
+    url = f"/api/v1/adaptaciones/{completed['adaptacion_id']}"
     app.dependency_overrides.pop(routes.verify_rate_limit)
+    app.dependency_overrides.pop(routes.verify_read_rate_limit)
     routes.rate_limiter._hits.clear()
+    routes.read_rate_limiter._hits.clear()
     try:
-        responses = [
-            client.get(f"/api/v1/adaptaciones/{adaptation_id}")
-            for _ in range(routes.RATE_LIMIT_MAX_REQUESTS)
-        ]
+        # Revisar más de diez cambios en un minuto debe ser posible.
+        responses = [client.get(url) for _ in range(routes.READ_RATE_LIMIT_MAX_REQUESTS)]
         assert all(response.status_code == 200 for response in responses)
-        assert client.get(f"/api/v1/adaptaciones/{adaptation_id}").status_code == 429
+        assert client.get(url).status_code == 429
+        for _ in range(routes.RATE_LIMIT_MAX_REQUESTS):
+            routes.rate_limiter.check("testclient")
+        assert start_adaptation(client).status_code == 429
     finally:
         routes.rate_limiter._hits.clear()
+        routes.read_rate_limiter._hits.clear()
 
 
 @pytest.mark.parametrize(

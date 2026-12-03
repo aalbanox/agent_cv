@@ -34,6 +34,16 @@ class _CorreccionPropuesta(BaseModel):
         return cleaned
 
 
+def resumir_verificacion(cambios: list[CambioVerificado]) -> ResultadoVerificacion:
+    propuestos = sum(1 for cambio in cambios if cambio.estado == "propuesto")
+    return ResultadoVerificacion(
+        cambios=cambios,
+        total_propuestos=propuestos,
+        total_bloqueados=len(cambios) - propuestos,
+        total_reintentos=sum(cambio.reintentos for cambio in cambios),
+    )
+
+
 class ChangeVerifier:
     """Verificador con niveles 0..3 y flujo de reintentos hasta bloqueo (T13)."""
 
@@ -73,6 +83,7 @@ class ChangeVerifier:
 
         ultimo_nivel = 3
         ultima_razon = ""
+        sin_respaldo: list[str] = []
 
         for intento in range(self.max_reintentos + 1):
             faltantes = missing_placeholders(actual.texto_original, actual.texto_propuesto)
@@ -94,6 +105,7 @@ class ChangeVerifier:
 
             ultimo_nivel = evaluacion.nivel_fidelidad
             ultima_razon = evaluacion.razon
+            sin_respaldo = list(evaluacion.afirmaciones_no_respaldadas)
 
             aprobable = (
                 evaluacion.nivel_fidelidad <= max_nivel_permitido
@@ -132,34 +144,43 @@ class ChangeVerifier:
             reintentos=self.max_reintentos,
             estado="bloqueado",
             razon_verificacion=ultima_razon,
+            afirmaciones_no_respaldadas=sin_respaldo,
+        )
+
+    def evaluar_texto(
+        self,
+        *,
+        fuente: str,
+        texto: str,
+        seccion: str,
+        cv_analizado: CVAnalizado,
+        respuestas_usuario: tuple[RespuestaAclaratoria, ...] = (),
+        rigor: ModoRigor = "moderado",
+        system_instruction: str | None = None,
+    ) -> EvaluacionFidelidadLLM:
+        """Verifica texto generado fuera del CV, como carta o preguntas (RN19)."""
+        return self._evaluate_with_llm(
+            CambioPropuesto(
+                seccion=seccion, texto_original=fuente, texto_propuesto=texto, fuente=fuente
+            ),
+            cv_analizado=cv_analizado,
+            respuestas_usuario=respuestas_usuario,
+            rigor=rigor,
+            system_instruction=system_instruction,
         )
 
     def verify_all(self, data: VerificacionInput) -> ResultadoVerificacion:
-        verificados: list[CambioVerificado] = []
-        total_propuestos = 0
-        total_bloqueados = 0
-        total_reintentos = 0
-
-        for cambio in data.cambios:
-            verificado = self.verify_change(
-                cambio,
-                texto_enmascarado=data.texto_enmascarado,
-                cv_analizado=data.cv_analizado,
-                respuestas_usuario=data.respuestas_usuario,
-                rigor=data.rigor,
-            )
-            verificados.append(verificado)
-            total_reintentos += verificado.reintentos
-            if verificado.estado == "propuesto":
-                total_propuestos += 1
-            else:
-                total_bloqueados += 1
-
-        return ResultadoVerificacion(
-            cambios=verificados,
-            total_propuestos=total_propuestos,
-            total_bloqueados=total_bloqueados,
-            total_reintentos=total_reintentos,
+        return resumir_verificacion(
+            [
+                self.verify_change(
+                    cambio,
+                    texto_enmascarado=data.texto_enmascarado,
+                    cv_analizado=data.cv_analizado,
+                    respuestas_usuario=data.respuestas_usuario,
+                    rigor=data.rigor,
+                )
+                for cambio in data.cambios
+            ]
         )
 
     def _evaluate_with_llm(
@@ -169,6 +190,7 @@ class ChangeVerifier:
         cv_analizado: CVAnalizado,
         respuestas_usuario: list[RespuestaAclaratoria] | tuple[RespuestaAclaratoria, ...],
         rigor: ModoRigor,
+        system_instruction: str | None = None,
     ) -> EvaluacionFidelidadLLM:
         payload = {
             "rigor": rigor,
@@ -189,7 +211,7 @@ class ChangeVerifier:
             self.llm,
             prompt=prompt,
             esquema=EvaluacionFidelidadLLM,
-            system_instruction=VERIFIER_SYSTEM_INSTRUCTION,
+            system_instruction=system_instruction or VERIFIER_SYSTEM_INSTRUCTION,
         )
 
     def _retry_change(

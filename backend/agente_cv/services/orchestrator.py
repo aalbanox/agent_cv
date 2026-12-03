@@ -1,95 +1,112 @@
+"""Orquestador técnico: paralelismo, secuencia, reintentos y plazos (T10, RN10).
+
+Trabaja con funciones, no con subagentes concretos: agregar un subagente no
+requiere modificar este módulo (RNF07).
+"""
 import asyncio
 import logging
-from typing import Any, Optional, Type, TypeVar
-from pydantic import BaseModel
+import time
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Any, TypeVar
 
-from agente_cv.ports.llm import LLMPort
+from agente_cv.services import traza
 
 logger = logging.getLogger(__name__)
 
-T = TypeVar("T", bound=BaseModel)
+R = TypeVar("R")
+
+TIMEOUT_SUBAGENTE_SEGUNDOS = 30.0
+TIMEOUT_TOTAL_SEGUNDOS = 180.0
+MAX_INTENTOS_POR_TIEMPO = 2
+
+
+@dataclass(frozen=True)
+class LimitesEjecucion:
+    timeout_subagente: float = TIMEOUT_SUBAGENTE_SEGUNDOS
+    timeout_total: float = TIMEOUT_TOTAL_SEGUNDOS
+    max_intentos: int = MAX_INTENTOS_POR_TIEMPO
+
+    def __post_init__(self) -> None:
+        if self.timeout_subagente <= 0 or self.timeout_total <= 0:
+            raise ValueError("Los plazos deben ser mayores que cero.")
+        if self.max_intentos < 1:
+            raise ValueError("max_intentos debe ser al menos 1.")
+
+
+class TiempoAgotado(RuntimeError):
+    """Un subagente o la ejecución completa superaron su plazo."""
+
+    def __init__(self, agente: str, *, total: bool):
+        self.agente = agente
+        self.total = total
+        ambito = "la ejecución completa" if total else f"el subagente {agente}"
+        super().__init__(f"Se agotó el tiempo de {ambito}.")
+
+
+class Coordinacion:
+    """Una ejecución con plazo total propio."""
+
+    def __init__(self, limites: LimitesEjecucion):
+        self.limites = limites
+        self._fin = time.monotonic() + limites.timeout_total
+
+    def _restante(self) -> float:
+        return self._fin - time.monotonic()
+
+    async def ejecutar(self, agente: str, funcion: Callable[[], R]) -> R:
+        """Ejecuta un subagente bloqueante; solo reintenta si agotó su tiempo.
+
+        Un hilo en curso no puede interrumpirse: su resultado se descarta y los
+        clientes LLM tienen su propio límite de red.
+        """
+        for intento in range(1, self.limites.max_intentos + 1):
+            restante = self._restante()
+            if restante <= 0:
+                raise TiempoAgotado(agente, total=True)
+            plazo = min(self.limites.timeout_subagente, restante)
+            inicio = time.monotonic()
+            try:
+                with traza.como_agente(agente):
+                    resultado = await asyncio.wait_for(asyncio.to_thread(funcion), plazo)
+            except TimeoutError:
+                duracion = _milisegundos(inicio)
+                traza.registrar_agente(agente, "tiempo_agotado", duracion, intento)
+                logger.warning("Tiempo agotado en %s (intento %s).", agente, intento)
+                if self._restante() <= 0:
+                    raise TiempoAgotado(agente, total=True) from None
+                continue
+            except Exception:
+                traza.registrar_agente(agente, "error", _milisegundos(inicio), intento)
+                raise
+            traza.registrar_agente(agente, "ok", _milisegundos(inicio), intento)
+            return resultado
+        raise TiempoAgotado(agente, total=False)
+
+    async def en_paralelo(
+        self, tareas: Mapping[str, Callable[[], Any]]
+    ) -> dict[str, Any]:
+        """Ejecuta subagentes independientes; si uno falla, cancela el resto."""
+        pendientes = {
+            nombre: asyncio.ensure_future(self.ejecutar(nombre, funcion))
+            for nombre, funcion in tareas.items()
+        }
+        try:
+            await asyncio.gather(*pendientes.values())
+        finally:
+            for tarea in pendientes.values():
+                tarea.cancel()
+            await asyncio.gather(*pendientes.values(), return_exceptions=True)
+        return {nombre: tarea.result() for nombre, tarea in pendientes.items()}
 
 
 class OrchestratorService:
-    """Orquestador técnico para ejecución paralela con timeouts y reintentos (T10)."""
+    def __init__(self, limites: LimitesEjecucion | None = None):
+        self.limites = limites or LimitesEjecucion()
 
-    def __init__(
-        self,
-        llm: LLMPort,
-        *,
-        max_reintentos: int = 2,
-        timeout_segundos: float = 60.0,
-    ):
-        if max_reintentos < 1:
-            raise ValueError("max_reintentos debe ser al menos 1.")
-        if timeout_segundos <= 0:
-            raise ValueError("timeout_segundos debe ser mayor que cero.")
-        self.llm = llm
-        self.max_reintentos = max_reintentos
-        self.timeout_segundos = timeout_segundos
+    def iniciar(self) -> Coordinacion:
+        return Coordinacion(self.limites)
 
-    async def _ejecutar_con_timeout_y_reintentos(
-        self,
-        prompt: str,
-        esquema: Type[T],
-        system_instruction: Optional[str] = None,
-        *,
-        task_index: int = 0,
-    ) -> dict[str, Any]:
-        ultimo_error: Optional[Exception] = None
-        for intento in range(self.max_reintentos):
-            try:
-                raw = await asyncio.wait_for(
-                    asyncio.to_thread(
-                        self.llm.generar, prompt, esquema, system_instruction
-                    ),
-                    timeout=self.timeout_segundos,
-                )
-                return esquema.model_validate(raw).model_dump()
-            except asyncio.TimeoutError as exc:
-                ultimo_error = exc
-                logger.warning(
-                    "Timeout en tarea %s (intento %s/%s).",
-                    task_index,
-                    intento + 1,
-                    self.max_reintentos,
-                )
-            except Exception as exc:
-                ultimo_error = exc
-                logger.warning(
-                    "Error %s en tarea %s (intento %s/%s).",
-                    type(exc).__name__,
-                    task_index,
-                    intento + 1,
-                    self.max_reintentos,
-                )
 
-        raise RuntimeError(
-            f"Fallo en tarea {task_index} tras {self.max_reintentos} intentos "
-            f"({type(ultimo_error).__name__ if ultimo_error else 'Error desconocido'})."
-        )
-
-    async def procesar_en_paralelo(
-        self, tareas: list[dict[str, Any]]
-    ) -> list[dict[str, Any]]:
-        tareas_async = [
-            self._ejecutar_con_timeout_y_reintentos(
-                prompt=tarea["prompt"],
-                esquema=tarea["esquema"],
-                system_instruction=tarea.get("system_instruction"),
-                task_index=idx,
-            )
-            for idx, tarea in enumerate(tareas)
-        ]
-
-        resultados = await asyncio.gather(*tareas_async, return_exceptions=True)
-
-        resultados_finales: list[dict[str, Any]] = []
-        for idx, res in enumerate(resultados):
-            if isinstance(res, Exception):
-                logger.error("Tarea %s falló definitivamente: %s", idx, type(res).__name__)
-                resultados_finales.append({"error": str(res)})
-            else:
-                resultados_finales.append(res)
-
-        return resultados_finales
+def _milisegundos(inicio: float) -> int:
+    return max(0, int((time.monotonic() - inicio) * 1000))

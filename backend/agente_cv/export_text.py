@@ -1,0 +1,50 @@
+"""Transformaciones deterministas del texto enmascarado antes de exportar."""
+from agente_cv.adapters.parser import detect_sections
+
+
+def apply_approved(texto: str, cambios, *, rigor: str = 'moderado') -> str:
+    if rigor not in {'moderado', 'estricto'}:
+        raise ValueError('Rigor desconocido.')
+    limit = 0 if rigor == 'estricto' else 1
+    spans = []
+    for c in cambios:
+        if c.estado not in {'aprobado', 'rechazado', 'bloqueado'}:
+            raise ValueError('Todavía hay cambios sin decidir (RN08).')
+        if c.estado != 'aprobado':
+            continue
+        if c.nivel_fidelidad not in range(limit+1) or not c.fuente.strip():
+            raise ValueError('El cambio aprobado no cumple las reglas de fidelidad.')
+        old = c.texto_original
+        if not old or texto.count(old) != 1:
+            raise ValueError('El fragmento original no existe o es ambiguo; revisar la propuesta.')
+        start = texto.index(old)
+        spans.append((start, start+len(old), c.texto_propuesto))
+    spans.sort()
+    if any(a[1] > b[0] for a,b in zip(spans, spans[1:])):
+        raise ValueError('Hay cambios aprobados que se superponen.')
+    for start, end, new in reversed(spans):
+        texto = texto[:start] + new + texto[end:]
+    return texto
+
+
+def reordenar_secciones(texto: str, orden: list[str]) -> str:
+    """Mueve secciones completas según la plantilla; no añade ni quita líneas.
+
+    Lo anterior al primer encabezado se mantiene arriba. Las secciones que la
+    plantilla no menciona conservan su orden relativo, después de las demás.
+    """
+    if not orden:
+        return texto
+    cabecera: list[str] = []
+    bloques: list[tuple[str, list[str]]] = []
+    for linea in texto.splitlines():
+        detectada = detect_sections(linea)
+        if detectada:
+            bloques.append((detectada[0], [linea]))
+        elif bloques:
+            bloques[-1][1].append(linea)
+        else:
+            cabecera.append(linea)
+    posicion = {nombre: indice for indice, nombre in enumerate(orden)}
+    bloques.sort(key=lambda bloque: posicion.get(bloque[0], len(orden)))
+    return '\n'.join(cabecera + [linea for _, lineas in bloques for linea in lineas])

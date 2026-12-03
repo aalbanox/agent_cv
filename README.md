@@ -275,6 +275,25 @@ preliminar, requisitos cumplidos e indeterminados y brechas, y agrega promedio,
 mínimo y máximo por caso. Mantiene `puntaje_ats: null` hasta validar RN09; no se
 regeneró el informe histórico ni se hicieron nuevas llamadas externas.
 
+## Estado tras la actualización del 03/12/2026
+
+Se añadieron límites de tiempo (RN10), cupo diario (RN11), trazas por `trace_id`
+(RN16), enmascarado de la oferta y de más variantes, versiones por decisión,
+explicación por requisito, opciones de adaptación y respuesta a preguntas, todo en
+el backend. Requiere `python -m alembic upgrade head` (migración `0006`).
+
+Verificado: 152 pruebas, `compileall`, lint, build y un recorrido HTTP contra
+uvicorn y SQLite temporal con LLM simulado. No se recorrió la interfaz en navegador
+ni se llamó a proveedores reales.
+
+El enmascarado reconoce correos, celulares peruanos, teléfonos y documentos
+etiquetados, DNI de 8 dígitos, direcciones etiquetadas, perfiles de LinkedIn y
+GitHub y nombres precedidos por `Nombre:`. No reconoce nombres sin etiqueta ni
+otros identificadores: no es anonimización completa.
+
+Pendientes y responsables: [reparto final](Cronograma/REPARTO_FINAL.md) y
+[matriz de cobertura](Cronograma/MATRIZ_COBERTURA.md).
+
 ## Pruebas y verificaciones
 
 Ejecuta la suite del backend desde su directorio para que los imports del módulo
@@ -293,7 +312,7 @@ npm run build
 npm run lint
 ```
 
-La suite local pasó 126 pruebas en Python 3.14 y `compileall` terminó
+La suite local pasa 152 pruebas en Python 3.14 y `compileall` terminó
 correctamente; `docker compose config --quiet` valida la configuración Compose.
 El lint y el build frontend pasan. La rama de Albano registra un recorrido en
 Edge contra FastAPI y SQLite con un proveedor real; no se repitió esa prueba ni

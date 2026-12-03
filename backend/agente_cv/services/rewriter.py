@@ -42,6 +42,10 @@ class SectionRewriter:
             f"Idioma destino: {data.idioma}\n"
             f"Longitud preferida: {data.longitud}\n"
             f"Modo de rigor: {data.rigor}\n"
+            f"Tono: {data.tono}\n"
+            f"Énfasis: {data.enfasis}\n"
+            f"Nivel del puesto: {data.nivel_puesto}\n"
+            f"{_bloque_guia(data.guia_carrera)}"
             f"Sección a reescribir: {seccion.nombre}\n"
             f"Contenido exacto de la sección:\n{seccion.contenido}\n\n"
             f"Evidencias verificables del CV: {json.dumps(data.cv_analizado.evidencias_verificables, ensure_ascii=False)}\n"
@@ -57,8 +61,8 @@ class SectionRewriter:
         )
         return salida.cambios
 
-    def rewrite(self, data: ReescrituraInput) -> ResultadoReescritura:
-        secciones = data.cv_analizado.secciones or [
+    def secciones(self, data: ReescrituraInput) -> list[SeccionCV]:
+        return data.cv_analizado.secciones or [
             SeccionCV(
                 nombre="general",
                 titulo_original="",
@@ -67,12 +71,23 @@ class SectionRewriter:
             )
         ]
 
+    def rewrite(self, data: ReescrituraInput) -> ResultadoReescritura:
+        return self.consolidar(
+            data,
+            [(s, self.rewrite_section(s, data)) for s in self.secciones(data)],
+        )
+
+    def consolidar(
+        self,
+        data: ReescrituraInput,
+        propuestas_por_seccion: list[tuple[SeccionCV, list[CambioPropuesto]]],
+    ) -> ResultadoReescritura:
+        """Descarta propuestas sin anclaje único y literal en el CV (RN06)."""
         cambios_validos: list[CambioPropuesto] = []
         advertencias: list[str] = []
         occupied_spans: list[tuple[int, int]] = []
 
-        for seccion in secciones:
-            propuestas = self.rewrite_section(seccion, data)
+        for seccion, propuestas in propuestas_por_seccion:
             for cambio in propuestas:
                 aceptado, advertencia = _validate_against_cv(
                     cambio,
@@ -88,6 +103,15 @@ class SectionRewriter:
                     cambios_validos.append(aceptado)
 
         return ResultadoReescritura(cambios=cambios_validos, advertencias=advertencias)
+
+
+def _bloque_guia(guia: str) -> str:
+    if not guia.strip():
+        return ""
+    return (
+        "Guía de la carrera (orienta el vocabulario; no son datos de la persona y "
+        f"no deben afirmarse si el CV no los respalda):\n{guia.strip()}\n"
+    )
 
 
 def _validate_against_cv(

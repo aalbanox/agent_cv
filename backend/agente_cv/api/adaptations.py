@@ -4,28 +4,41 @@ import copy
 import json
 import logging
 import os
+import time
 from collections.abc import AsyncGenerator
+from datetime import datetime
 from typing import Literal
 
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 from agente_cv.adapters.exporter import DocumentExporter
 from agente_cv.adapters.parser import DocumentParser, InvalidCV, MAX_BYTES
 from agente_cv.adapters.repository import SQLRepository
+from agente_cv.api.errors import ErrorApi
 from agente_cv.api.master_cv_routes import get_cipher, get_masker, get_repo
-from agente_cv.api.routes import _sse_event, get_pipeline, verify_rate_limit
+from agente_cv.api.routes import _sse_event, get_ahora, get_pipeline, verify_rate_limit, verify_read_rate_limit
 from agente_cv.db import models as m
-from agente_cv.ports.masker import MaskerPort
 from agente_cv.export_service import ExportService
+from agente_cv.ports.masker import MaskerPort
+from agente_cv.schemas.options import EnfasisCV, NivelPuesto, OpcionesAdaptacion, TonoCV
+from agente_cv.schemas.rewriting import LongitudCV, RespuestaAclaratoria
+from agente_cv.services import ejecuciones, traza
+from agente_cv.services.aportes import AporteConDatosPersonales, preparar_aporte
+from agente_cv.services.explicacion import ESTADO_PUNTAJE, explicar
+from agente_cv.services.guia_carrera import construir_guia
 from agente_cv.services.master_cv import MasterCVService
 from agente_cv.services.pipeline import AdaptationPipelineService, ResultadoPipelineAdaptacion
+from agente_cv.services.versions import comparacion_final, sincronizar_version, todos_decididos
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/adaptaciones", tags=["Adaptaciones"])
+
+MENSAJE_FALLO = "No se pudo completar la adaptación del CV."
 
 
 class DecisionCambio(BaseModel):
@@ -35,8 +48,18 @@ class DecisionCambio(BaseModel):
 class SolicitudExportacion(BaseModel):
     formato: Literal["pdf", "docx"]
     plantilla: Literal["clasica", "compacta"] = "clasica"
-    idioma: Literal["es", "en"] = "es"
-    longitud: Literal["original"] = "original"
+    plantilla_id: str | None = None
+    idioma: Literal["es", "en"] | None = None
+    longitud: LongitudCV | None = None
+
+
+class RespuestaPregunta(BaseModel):
+    pregunta_id: str
+    texto: str = Field(..., min_length=1, max_length=2000)
+
+
+class SolicitudRespuestas(BaseModel):
+    respuestas: list[RespuestaPregunta] = Field(..., min_length=1, max_length=20)
 
 
 def _restaurar_valores(value, masker: MaskerPort, mapa: dict[str, str]):
@@ -45,10 +68,7 @@ def _restaurar_valores(value, masker: MaskerPort, mapa: dict[str, str]):
     if isinstance(value, list):
         return [_restaurar_valores(item, masker, mapa) for item in value]
     if isinstance(value, dict):
-        return {
-            key: _restaurar_valores(item, masker, mapa)
-            for key, item in value.items()
-        }
+        return {key: _restaurar_valores(item, masker, mapa) for key, item in value.items()}
     return value
 
 
@@ -72,44 +92,58 @@ def _mapa_cv(cv: m.CV, cipher: Fernet) -> dict[str, str]:
         logger.error("No se pudo descifrar el mapa de un CV.")
         raise HTTPException(503, "No se pudo proteger o restaurar el perfil.") from None
     if not isinstance(value, dict) or any(
-        not isinstance(key, str) or not isinstance(item, str)
-        for key, item in value.items()
+        not isinstance(key, str) or not isinstance(item, str) for key, item in value.items()
     ):
         logger.error("El mapa cifrado de un CV tiene un formato inválido.")
         raise HTTPException(503, "No se pudo proteger o restaurar el perfil.")
     return value
 
 
+def _oferta_del_usuario(repo: SQLRepository, texto: str, result: ResultadoPipelineAdaptacion) -> m.Oferta:
+    """Reutiliza la misma oferta para que su historial quede agrupado (RF24)."""
+    offer = repo.session.scalar(
+        select(m.Oferta)
+        .where(m.Oferta.usuario_id == repo.usuario_id, m.Oferta.texto == texto)
+        .order_by(m.Oferta.fecha)
+        .limit(1)
+    )
+    if offer is None:
+        return repo.add(
+            m.Oferta(
+                origen="texto",
+                texto=texto,
+                puesto=result.oferta.puesto,
+                empresa=result.oferta.empresa,
+            )
+        )
+    offer.puesto = offer.puesto or result.oferta.puesto
+    offer.empresa = offer.empresa or result.oferta.empresa
+    return offer
+
+
 def _save_result(
     repo: SQLRepository,
     cv: m.CV,
+    offer: m.Oferta | None,
     offer_text: str,
-    rigor: str,
-    idioma: str,
+    opciones: dict,
+    trace_id: str,
     result: ResultadoPipelineAdaptacion,
 ) -> tuple[m.Adaptacion, dict]:
-    offer = repo.add(
-        m.Oferta(
-            origen="texto",
-            texto=offer_text,
-            puesto=result.oferta.puesto,
-            empresa=result.oferta.empresa,
-        )
-    )
+    if offer is None:
+        offer = _oferta_del_usuario(repo, offer_text, result)
+    else:
+        offer.puesto = offer.puesto or result.oferta.puesto
+        offer.empresa = offer.empresa or result.oferta.empresa
+    decided = all(item.estado in {"aprobado", "rechazado", "bloqueado"} for item in result.cambios)
     adaptation = repo.add(
         m.Adaptacion(
             cv_id=cv.id,
             oferta_id=offer.id,
-            estado=(
-                "pendiente"
-                if any(
-                    item.estado not in {"aprobado", "rechazado", "bloqueado"}
-                    for item in result.cambios
-                )
-                else "lista"
-            ),
+            estado="lista" if decided else "pendiente",
             puntaje_inicial=result.puntaje_inicial,
-            opciones={"rigor": rigor, "idioma": idioma, "longitud": "original"},
+            opciones=opciones,
+            trace_id=trace_id,
         )
     )
     serialized = result.model_dump(mode="json")
@@ -134,6 +168,7 @@ def _save_result(
         changes.append(change_data)
     serialized["cambios"] = changes
 
+    questions = list(result.preguntas_verificacion)
     comparison = result.comparacion_inicial
     if comparison is not None:
         for item in comparison.requisitos_evaluados:
@@ -157,10 +192,13 @@ def _save_result(
                     prioridad=item.prioridad,
                 )
             )
-        for question in comparison.preguntas_aclaratorias:
-            repo.add(m.Pregunta(adaptacion_id=adaptation.id, texto=question))
+        questions = [*comparison.preguntas_aclaratorias, *questions]
+    for question in questions:
+        repo.add(m.Pregunta(adaptacion_id=adaptation.id, texto=question))
     adaptation.resultado_json = serialized
     repo.session.flush()
+    if decided:
+        sincronizar_version(repo, adaptation)
     return adaptation, serialized
 
 
@@ -176,29 +214,45 @@ def _adaptation_response(
         raise HTTPException(404, "Adaptación no encontrada.")
 
     result = copy.deepcopy(adaptation.resultado_json)
-    changes = {change.id: change for change in repo.list(m.Cambio, adaptacion_id=adaptation.id)}
+    persisted = repo.list(m.Cambio, adaptacion_id=adaptation.id)
+    changes = {change.id: change for change in persisted}
     for item in result.get("cambios", []):
-        persisted = changes.get(item.get("id"))
-        if persisted is not None:
-            item["estado"] = persisted.estado
+        stored = changes.get(item.get("id"))
+        if stored is not None:
+            item["estado"] = stored.estado
 
-    result = _restaurar_valores(result, masker, _mapa_cv(cv, cipher))
+    comparison = result.get("comparacion_inicial") or {}
+    initial = comparison.get("requisitos_evaluados")
+    final = None
+    if todos_decididos(persisted):
+        recalculated = comparacion_final(adaptation.resultado_json, persisted)
+        if recalculated is not None:
+            final = [r.model_dump(mode="json") for r in recalculated.requisitos_evaluados]
+    mapa = _mapa_cv(cv, cipher)
+    explanation = {"inicial": explicar(initial), "final": explicar(final)}
+    questions = [
+        {"id": q.id, "texto": q.texto, "respuesta": q.respuesta}
+        for q in repo.list(m.Pregunta, adaptacion_id=adaptation.id)
+    ]
+
+    result = _restaurar_valores(result, masker, mapa)
     _ocultar_puntajes(result)
     return {
         "adaptacion_id": adaptation.id,
         "estado": adaptation.estado,
+        "trace_id": adaptation.trace_id,
+        "opciones": OpcionesAdaptacion.model_validate(adaptation.opciones or {}).model_dump(),
         "oferta": {
             "id": offer.id,
             "puesto": offer.puesto,
             "empresa": offer.empresa,
             "texto": offer.texto,
         },
-        "cv": {
-            "id": cv.id,
-            "nombre_archivo": cv.nombre_archivo,
-            "analisis": result.get("cv"),
-        },
+        "cv": {"id": cv.id, "nombre_archivo": cv.nombre_archivo, "analisis": result.get("cv")},
         "resultado": result,
+        "explicacion": _restaurar_valores(explanation, masker, mapa),
+        "preguntas": _restaurar_valores(questions, masker, mapa),
+        "puntaje": ESTADO_PUNTAJE,
     }
 
 
@@ -218,96 +272,117 @@ def _restaurar_cv_para_exportacion(
     return masker.restore(texto, _mapa_cv(cv, cipher))
 
 
-@router.post("")
-async def crear_adaptacion(
-    cv_archivo: UploadFile = File(...),
-    oferta_texto: str = Form(..., min_length=1, max_length=100_000),
-    rigor: Literal["moderado", "estricto"] = Form("moderado"),
-    idioma: Literal["es", "en"] = Form("es"),
-    _: None = Depends(verify_rate_limit),
-    repo: SQLRepository = Depends(get_repo),
-    masker: MaskerPort = Depends(get_masker),
-    cipher: Fernet = Depends(get_cipher),
-    pipeline: AdaptationPipelineService = Depends(get_pipeline),
-) -> StreamingResponse:
-    offer_text = oferta_texto.strip()
-    if not offer_text:
-        raise HTTPException(422, "La oferta no puede estar vacía.")
-    filename = cv_archivo.filename or ""
-    if os.path.splitext(filename.replace("\\", "/"))[1].lower() not in {".pdf", ".docx"}:
-        await cv_archivo.close()
-        raise HTTPException(415, "Solo se admiten archivos PDF o DOCX.")
+def reservar_o_rechazar(repo: SQLRepository, tipo: str, ahora: datetime) -> m.Ejecucion:
     try:
-        file_data = await cv_archivo.read(MAX_BYTES + 1)
-    finally:
-        await cv_archivo.close()
-    if len(file_data) > MAX_BYTES:
-        raise HTTPException(413, "El CV no puede superar 5 MB.")
-
-    try:
-        parser = DocumentParser()
-        cv = MasterCVService(repo, parser, masker, cipher).create(file_data, filename)
-    except InvalidCV as exc:
-        raise HTTPException(400, str(exc)) from None
-    except (RuntimeError, TypeError, ValueError, SQLAlchemyError) as exc:
-        logger.error("No se pudo preparar el CV para adaptación: %s", type(exc).__name__)
+        return ejecuciones.reservar(repo.session, repo.usuario_id, tipo, ahora)
+    except ejecuciones.LimiteDiarioAlcanzado as exc:
+        raise ErrorApi(
+            429,
+            "LIMITE_DIARIO",
+            f"Alcanzaste el límite de {ejecuciones.LIMITE_DIARIO} adaptaciones hoy. "
+            f"Se renueva el {exc.renueva:%d/%m/%Y a las %H:%M} (UTC{exc.renueva:%z}).",
+            extra={"renueva": exc.renueva.isoformat()},
+        ) from None
+    except SQLAlchemyError as exc:
+        logger.error("No se pudo reservar la ejecución: %s", type(exc).__name__)
         repo.session.rollback()
-        raise HTTPException(503, "No se pudo proteger o guardar el perfil.") from None
+        raise HTTPException(503, "No se pudo iniciar la solicitud.") from None
+
+
+def _transmitir(
+    *,
+    repo: SQLRepository,
+    cv: m.CV,
+    cv_es_nuevo: bool,
+    offer: m.Oferta | None,
+    offer_text: str,
+    opciones: OpcionesAdaptacion,
+    extras: dict,
+    respuestas: list[RespuestaAclaratoria],
+    guia: str,
+    ejecucion: m.Ejecucion,
+    masker: MaskerPort,
+    cipher: Fernet,
+    pipeline: AdaptationPipelineService,
+) -> StreamingResponse:
+    execution_id, trace_id = ejecucion.id, ejecucion.trace_id
+    mapa = _mapa_cv(cv, cipher)
+    cv_text = cv.texto_enmascarado
 
     async def stream() -> AsyncGenerator[str, None]:
         queue: asyncio.Queue[dict | None] = asyncio.Queue()
+        collector = traza.RecolectorTraza()
+        started = time.monotonic()
 
         async def progress(stage: str, message: str) -> None:
-            await queue.put({"status": stage, "message": message})
+            await queue.put({"status": stage, "message": message, "trace_id": trace_id})
+
+        def registrar_fallo(code: str) -> None:
+            try:
+                repo.session.rollback()
+                ejecuciones.finalizar(
+                    repo.session, execution_id, collector,
+                    inicio=started, estado="fallida", codigo_error=code,
+                )
+                repo.session.commit()
+            except SQLAlchemyError as exc:
+                logger.error("No se pudo registrar el fallo %s: %s", trace_id, type(exc).__name__)
+                repo.session.rollback()
 
         async def run_pipeline() -> None:
             try:
-                result = await pipeline.run(
-                    cv_texto=cv.texto_enmascarado,
-                    oferta_texto=offer_text,
-                    rigor=rigor,
-                    idioma=idioma,
-                    on_progress=progress,
-                )
+                with traza.recolectar(collector):
+                    result = await asyncio.wait_for(
+                        pipeline.run(
+                            cv_texto=cv_text,
+                            oferta_texto=offer_text,
+                            rigor=opciones.rigor,
+                            idioma=opciones.idioma,
+                            on_progress=progress,
+                            opciones=opciones,
+                            respuestas=respuestas,
+                            guia_carrera=guia,
+                        ),
+                        timeout=_tope_total(pipeline),
+                    )
+                if cv_es_nuevo:
+                    repo.add(cv)
                 adaptation, serialized = _save_result(
-                    repo, cv, offer_text, rigor, idioma, result
+                    repo, cv, offer, offer_text,
+                    {**opciones.model_dump(), **extras}, trace_id, result,
                 )
-                response_data = _restaurar_valores(
-                    copy.deepcopy(serialized),
-                    masker,
-                    _mapa_cv(cv, cipher),
-                )
+                response_data = _restaurar_valores(copy.deepcopy(serialized), masker, mapa)
                 _ocultar_puntajes(response_data)
+                ejecuciones.finalizar(
+                    repo.session, execution_id, collector,
+                    inicio=started, estado="completada", adaptacion_id=adaptation.id,
+                )
                 repo.session.commit()
                 await queue.put(
                     {
                         "status": "completado",
                         "adaptacion_id": adaptation.id,
+                        "trace_id": trace_id,
                         "resultado": response_data,
                     }
                 )
             except asyncio.CancelledError:
-                repo.session.rollback()
+                registrar_fallo("cancelada")
                 raise
+            except TimeoutError:
+                registrar_fallo("tiempo_agotado")
+                await queue.put(_evento_error("tiempo_agotado", "Se superó el tiempo máximo de la adaptación completa. Inténtalo de nuevo.", trace_id))
             except Exception as exc:
-                logger.error(
-                    "No se pudo completar una adaptación persistida: %s",
-                    type(exc).__name__,
-                )
-                repo.session.rollback()
-                await queue.put(
-                    {
-                        "status": "error",
-                        "code": "adaptacion_fallida",
-                        "message": "No se pudo completar la adaptación del CV.",
-                    }
-                )
+                code, message = ejecuciones.clasificar_error(exc, MENSAJE_FALLO)
+                logger.error("Adaptación %s fallida (%s): %s", trace_id, code, type(exc).__name__)
+                registrar_fallo(code)
+                await queue.put(_evento_error(code, message, trace_id))
             finally:
                 await queue.put(None)
 
         task = asyncio.create_task(run_pipeline())
         try:
-            yield _sse_event({"status": "iniciando", "message": "Recibiendo solicitud..."})
+            yield _sse_event({"status": "iniciando", "message": "Recibiendo solicitud...", "trace_id": trace_id})
             while True:
                 item = await queue.get()
                 if item is None:
@@ -324,10 +399,157 @@ async def crear_adaptacion(
     return StreamingResponse(stream(), media_type="text/event-stream")
 
 
+def _tope_total(pipeline) -> float | None:
+    orchestrator = getattr(pipeline, "orchestrator", None)
+    # Margen sobre el tope del orquestador, que es quien informa el error normal.
+    return orchestrator.limites.timeout_total + 1 if orchestrator else 180.0
+
+
+def _evento_error(code: str, message: str, trace_id: str) -> dict:
+    return {"status": "error", "code": code, "message": message, "trace_id": trace_id}
+
+
+@router.post("")
+async def crear_adaptacion(
+    cv_archivo: UploadFile | None = File(None),
+    cv_id: str | None = Form(None),
+    oferta_texto: str | None = Form(None, max_length=100_000),
+    oferta_id: str | None = Form(None),
+    rigor: Literal["moderado", "estricto"] = Form("moderado"),
+    idioma: Literal["es", "en"] = Form("es"),
+    longitud: LongitudCV = Form("original"),
+    tono: TonoCV = Form("neutro"),
+    enfasis: EnfasisCV = Form("equilibrado"),
+    nivel_puesto: NivelPuesto = Form("sin_especificar"),
+    carrera_id: str | None = Form(None),
+    _: None = Depends(verify_rate_limit),
+    repo: SQLRepository = Depends(get_repo),
+    masker: MaskerPort = Depends(get_masker),
+    cipher: Fernet = Depends(get_cipher),
+    pipeline: AdaptationPipelineService = Depends(get_pipeline),
+    ahora: datetime = Depends(get_ahora),
+) -> StreamingResponse:
+    if (cv_archivo is None) == (not cv_id):
+        raise HTTPException(422, "Envía un archivo de CV o el identificador de un CV guardado.")
+    if (not oferta_id) == (oferta_texto is None):
+        raise HTTPException(422, "Envía el texto de la oferta o el identificador de una oferta guardada.")
+
+    offer = None
+    if oferta_id:
+        offer = repo.get(m.Oferta, oferta_id)
+        if offer is None:
+            raise HTTPException(404, "Oferta no encontrada.")
+        offer_text = offer.texto
+    else:
+        offer_text = oferta_texto.strip()
+    if not offer_text:
+        raise HTTPException(422, "La oferta no puede estar vacía.")
+
+    extras: dict = {}
+    guide = ""
+    if carrera_id:
+        career = repo.session.get(m.Carrera, carrera_id)
+        if career is None or not career.activa:
+            raise HTTPException(404, "Carrera no encontrada.")
+        guide = construir_guia(repo.session, career)
+        extras["carrera"] = career.nombre
+
+    if cv_id:
+        cv = repo.get(m.CV, cv_id)
+        if cv is None:
+            raise HTTPException(404, "CV no encontrado.")
+        is_new = False
+    else:
+        cv = await _preparar_cv(cv_archivo, repo, masker, cipher)
+        is_new = True
+
+    options = OpcionesAdaptacion(
+        rigor=rigor, idioma=idioma, longitud=longitud,
+        tono=tono, enfasis=enfasis, nivel_puesto=nivel_puesto,
+    )
+    execution = reservar_o_rechazar(repo, "adaptacion", ahora)
+    return _transmitir(
+        repo=repo, cv=cv, cv_es_nuevo=is_new, offer=offer, offer_text=offer_text,
+        opciones=options, extras=extras, respuestas=[], guia=guide,
+        ejecucion=execution, masker=masker, cipher=cipher, pipeline=pipeline,
+    )
+
+
+async def _preparar_cv(upload: UploadFile, repo, masker, cipher) -> m.CV:
+    """Valida, parsea y enmascara sin escribir todavía en la base."""
+    filename = upload.filename or ""
+    if os.path.splitext(filename.replace("\\", "/"))[1].lower() not in {".pdf", ".docx"}:
+        await upload.close()
+        raise HTTPException(415, "Solo se admiten archivos PDF o DOCX.")
+    try:
+        data = await upload.read(MAX_BYTES + 1)
+    finally:
+        await upload.close()
+    if len(data) > MAX_BYTES:
+        raise HTTPException(413, "El CV no puede superar 5 MB.")
+    try:
+        return MasterCVService(repo, DocumentParser(), masker, cipher).prepare(data, filename)
+    except InvalidCV as exc:
+        raise HTTPException(400, str(exc)) from None
+    except (RuntimeError, TypeError, ValueError) as exc:
+        logger.error("No se pudo preparar el CV para adaptación: %s", type(exc).__name__)
+        raise HTTPException(503, "No se pudo proteger o guardar el perfil.") from None
+
+
+@router.post("/{adaptacion_id}/respuestas")
+async def responder_preguntas(
+    adaptacion_id: str,
+    request: SolicitudRespuestas,
+    _: None = Depends(verify_rate_limit),
+    repo: SQLRepository = Depends(get_repo),
+    masker: MaskerPort = Depends(get_masker),
+    cipher: Fernet = Depends(get_cipher),
+    pipeline: AdaptationPipelineService = Depends(get_pipeline),
+    ahora: datetime = Depends(get_ahora),
+) -> StreamingResponse:
+    """CU05: usa las respuestas como evidencia en una adaptación nueva."""
+    base = repo.get(m.Adaptacion, adaptacion_id)
+    if base is None:
+        raise HTTPException(404, "Adaptación no encontrada.")
+    cv = repo.get(m.CV, base.cv_id)
+    offer = repo.get(m.Oferta, base.oferta_id)
+    if cv is None or offer is None:
+        raise HTTPException(404, "Adaptación no encontrada.")
+    questions = {q.id: q for q in repo.list(m.Pregunta, adaptacion_id=base.id)}
+    mapa = _mapa_cv(cv, cipher)
+    answers: list[RespuestaAclaratoria] = []
+    for item in request.respuestas:
+        question = questions.get(item.pregunta_id)
+        if question is None:
+            raise HTTPException(404, "Pregunta no encontrada.")
+        try:
+            text = preparar_aporte(item.texto, mapa, masker)
+        except AporteConDatosPersonales:
+            raise HTTPException(422, "Quita los datos de contacto o identificación de la respuesta.") from None
+        question.respuesta = text
+        answers.append(RespuestaAclaratoria(pregunta=question.texto, respuesta=text))
+    options = OpcionesAdaptacion.model_validate(base.opciones or {})
+    extras = {"adaptacion_base": base.id}
+    guide = ""
+    career_name = (base.opciones or {}).get("carrera")
+    if career_name:
+        career = repo.session.scalar(select(m.Carrera).where(m.Carrera.nombre == career_name, m.Carrera.activa.is_(True)))
+        if career is not None:
+            guide = construir_guia(repo.session, career)
+            extras["carrera"] = career.nombre
+    # La reserva confirma también las respuestas guardadas.
+    execution = reservar_o_rechazar(repo, "adaptacion", ahora)
+    return _transmitir(
+        repo=repo, cv=cv, cv_es_nuevo=False, offer=offer, offer_text=offer.texto,
+        opciones=options, extras=extras, respuestas=answers, guia=guide,
+        ejecucion=execution, masker=masker, cipher=cipher, pipeline=pipeline,
+    )
+
+
 @router.get("/{adaptacion_id}")
 def consultar_adaptacion(
     adaptacion_id: str,
-    _: None = Depends(verify_rate_limit),
+    _: None = Depends(verify_read_rate_limit),
     repo: SQLRepository = Depends(get_repo),
     cipher: Fernet = Depends(get_cipher),
     masker: MaskerPort = Depends(get_masker),
@@ -343,7 +565,7 @@ def decidir_cambio(
     adaptacion_id: str,
     cambio_id: str,
     decision: DecisionCambio,
-    _: None = Depends(verify_rate_limit),
+    _: None = Depends(verify_read_rate_limit),
     repo: SQLRepository = Depends(get_repo),
     cipher: Fernet = Depends(get_cipher),
     masker: MaskerPort = Depends(get_masker),
@@ -367,11 +589,15 @@ def decidir_cambio(
             raise HTTPException(409, "El cambio no cumple el rigor configurado.")
 
     change.estado = decision.estado
-    changes = repo.list(m.Cambio, adaptacion_id=adaptacion_id)
-    if all(item.estado in {"aprobado", "rechazado", "bloqueado"} for item in changes):
-        adaptation.estado = "lista"
     try:
+        repo.session.flush()
+        if todos_decididos(repo.list(m.Cambio, adaptacion_id=adaptacion_id)):
+            adaptation.estado = "lista"
+            sincronizar_version(repo, adaptation)
         repo.session.commit()
+    except ValueError as exc:
+        repo.session.rollback()
+        raise HTTPException(409, str(exc)) from None
     except SQLAlchemyError as exc:
         logger.error("No se pudo guardar la decisión: %s", type(exc).__name__)
         repo.session.rollback()
@@ -395,7 +621,7 @@ def decidir_cambio(
 def exportar_adaptacion(
     adaptacion_id: str,
     request: SolicitudExportacion,
-    _: None = Depends(verify_rate_limit),
+    _: None = Depends(verify_read_rate_limit),
     repo: SQLRepository = Depends(get_repo),
     cipher: Fernet = Depends(get_cipher),
     masker: MaskerPort = Depends(get_masker),
@@ -406,13 +632,10 @@ def exportar_adaptacion(
             adaptacion_id,
             request.formato,
             restaurar=lambda text: _restaurar_cv_para_exportacion(
-                repo,
-                adaptacion_id,
-                text,
-                cipher,
-                masker,
+                repo, adaptacion_id, text, cipher, masker
             ),
             plantilla=request.plantilla,
+            plantilla_id=request.plantilla_id,
             idioma=request.idioma,
             longitud=request.longitud,
         )

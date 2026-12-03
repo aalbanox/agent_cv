@@ -1,9 +1,11 @@
-import asyncio
+import re
 from collections.abc import Awaitable, Callable
+from functools import partial
+
 from pydantic import BaseModel, Field
 
-from agente_cv.ports.llm import LLMPort
 from agente_cv.adapters.masker import RegexMasker
+from agente_cv.ports.llm import LLMPort
 from agente_cv.ports.masker import MaskerPort
 from agente_cv.schemas.analysis import (
     CVAnalisisInput,
@@ -12,13 +14,15 @@ from agente_cv.schemas.analysis import (
     OfertaAnalizada,
     OfertaInput,
 )
-from agente_cv.schemas.rewriting import ModoRigor, ReescrituraInput
-from agente_cv.schemas.verification import CambioVerificado, VerificacionInput
-from agente_cv.services.analyzers import CVAnalyzer, OfferAnalyzer
 from agente_cv.schemas.comparison import ComparacionInput, ResultadoComparacion
-from agente_cv.services.rewriter import SectionRewriter
-from agente_cv.services.verifier import ChangeVerifier
+from agente_cv.schemas.options import OpcionesAdaptacion
+from agente_cv.schemas.rewriting import ModoRigor, ReescrituraInput, RespuestaAclaratoria
+from agente_cv.schemas.verification import CambioVerificado, ResultadoVerificacion, VerificacionInput
+from agente_cv.services.analyzers import CVAnalyzer, OfferAnalyzer
 from agente_cv.services.comparator import RuleComparator
+from agente_cv.services.orchestrator import Coordinacion, LimitesEjecucion, OrchestratorService
+from agente_cv.services.rewriter import SectionRewriter
+from agente_cv.services.verifier import ChangeVerifier, resumir_verificacion
 
 ProgressCallback = Callable[[str, str], Awaitable[None]]
 
@@ -49,54 +53,70 @@ class ResultadoPipelineAdaptacion(BaseModel):
     cv: CVAnalizado
     cambios: list[CambioAdaptacionSalida] = Field(default_factory=list)
     advertencias: list[str] = Field(default_factory=list)
+    preguntas_verificacion: list[str] = Field(default_factory=list)
     total_propuestos: int = 0
     total_bloqueados: int = 0
     total_reintentos: int = 0
 
 
 class AdaptationPipelineService:
-    """Coordina T07 -> T12 -> T13 usando únicamente LLMPort."""
+    """Agente principal: enmascara, delega en el orquestador y consolida."""
 
-    def __init__(self,llm: LLMPort,masker: MaskerPort | None = None,):
+    def __init__(
+        self,
+        llm: LLMPort,
+        masker: MaskerPort | None = None,
+        limites: LimitesEjecucion | None = None,
+    ):
         self.masker = masker if masker is not None else RegexMasker()
-
+        self.orchestrator = OrchestratorService(limites)
         self.offer_analyzer = OfferAnalyzer(llm)
         self.cv_analyzer = CVAnalyzer(llm)
         self.rewriter = SectionRewriter(llm)
         self.verifier = ChangeVerifier(llm)
         self.comparator = RuleComparator()
 
-
-
     def run_sync(
-            self,
-            *,
-            cv_texto: str,
-            oferta_texto: str,
-            rigor: ModoRigor = "moderado",
-            idioma: IdiomaDocumento = "es",
+        self,
+        *,
+        cv_texto: str,
+        oferta_texto: str,
+        rigor: ModoRigor = "moderado",
+        idioma: IdiomaDocumento = "es",
     ) -> ResultadoPipelineAdaptacion:
-
+        """Variante sin plazos para la evaluación manual fuera de la API."""
         enmascarado = self.masker.mask(cv_texto)
         cv_enmascarado = enmascarado.texto_enmascarado
+        oferta_enmascarada, mapa_oferta = self._enmascarar_oferta(oferta_texto)
 
-        oferta_analizada = self.offer_analyzer.analyze(
-            OfertaInput(texto=oferta_texto)
-        )
-
+        oferta_analizada = self.offer_analyzer.analyze(OfertaInput(texto=oferta_enmascarada))
         cv_analizado = self.cv_analyzer.analyze(
             CVAnalisisInput(texto_enmascarado=cv_enmascarado)
         )
-
-        resultado = self._finish_pipeline(
-            cv_texto=cv_enmascarado,
-            oferta_analizada=oferta_analizada,
-            cv_analizado=cv_analizado,
-            rigor=rigor,
-            idioma=idioma,
+        comparacion = self.comparator.compare(
+            ComparacionInput(cv=cv_analizado, oferta=oferta_analizada)
         )
-
-        return self._restore_result(resultado, enmascarado.mapa)
+        reescritura = self.rewriter.rewrite(
+            ReescrituraInput(
+                texto_enmascarado=cv_enmascarado,
+                cv_analizado=cv_analizado,
+                oferta_analizada=oferta_analizada,
+                idioma=idioma,
+                rigor=rigor,
+            )
+        )
+        verificacion = self.verifier.verify_all(
+            VerificacionInput(
+                texto_enmascarado=cv_enmascarado,
+                cv_analizado=cv_analizado,
+                cambios=reescritura.cambios,
+                rigor=rigor,
+            )
+        )
+        resultado = _build_result(
+            oferta_analizada, cv_analizado, reescritura.advertencias, verificacion, comparacion
+        )
+        return self._restore_result(resultado, {**enmascarado.mapa, **mapa_oferta})
 
     async def run(
         self,
@@ -106,132 +126,178 @@ class AdaptationPipelineService:
         rigor: ModoRigor = "moderado",
         idioma: IdiomaDocumento = "es",
         on_progress: ProgressCallback | None = None,
+        opciones: OpcionesAdaptacion | None = None,
+        respuestas: list[RespuestaAclaratoria] | None = None,
+        guia_carrera: str = "",
     ) -> ResultadoPipelineAdaptacion:
+        """Análisis en paralelo; reescritura y verificación en secuencia (RN10)."""
+        opciones = opciones or OpcionesAdaptacion(rigor=rigor, idioma=idioma)
+        coordinacion = self.orchestrator.iniciar()
         enmascarado = self.masker.mask(cv_texto)
         cv_enmascarado = enmascarado.texto_enmascarado
-        if on_progress:
-            await on_progress("analizando", "Analizando oferta laboral y estructura del CV...")
+        oferta_enmascarada, mapa_oferta = self._enmascarar_oferta(oferta_texto)
 
-        oferta_task = asyncio.to_thread(
-            self.offer_analyzer.analyze, OfertaInput(texto=oferta_texto)
-        )
-        cv_task = asyncio.to_thread(
-            self.cv_analyzer.analyze,CVAnalisisInput(texto_enmascarado=cv_enmascarado)
-        )
-        oferta_analizada, cv_analizado = await asyncio.gather(oferta_task, cv_task)
-        comparacion_inicial = self.comparator.compare(
-            ComparacionInput(
-                cv=cv_analizado,
-                oferta=oferta_analizada,
-            )
-        )
-        if on_progress:
-            await on_progress("reescribiendo", "Generando propuestas por sección con trazabilidad...")
+        async def avisar(etapa: str, mensaje: str) -> None:
+            if on_progress:
+                await on_progress(etapa, mensaje)
 
-        reescritura = await asyncio.to_thread(
-            self.rewriter.rewrite,
-            ReescrituraInput(
-                texto_enmascarado=cv_enmascarado,
-                cv_analizado=cv_analizado,
-                oferta_analizada=oferta_analizada,
-                idioma=idioma,
-                rigor=rigor,
-            ),
+        await avisar("analizando", "Analizando oferta laboral y estructura del CV...")
+        analisis = await coordinacion.en_paralelo(
+            {
+                "analizador_oferta": partial(
+                    self.offer_analyzer.analyze, OfertaInput(texto=oferta_enmascarada)
+                ),
+                "analizador_cv": partial(
+                    self.cv_analyzer.analyze,
+                    CVAnalisisInput(texto_enmascarado=cv_enmascarado),
+                ),
+            }
+        )
+        oferta_analizada = analisis["analizador_oferta"]
+        cv_analizado = analisis["analizador_cv"]
+        comparacion = self.comparator.compare(
+            ComparacionInput(cv=cv_analizado, oferta=oferta_analizada)
         )
 
-        if on_progress:
-            await on_progress("verificando", "Verificando fidelidad de cada cambio propuesto...")
+        await avisar("reescribiendo", "Generando propuestas por sección con trazabilidad...")
+        entrada = ReescrituraInput(
+            texto_enmascarado=cv_enmascarado,
+            cv_analizado=cv_analizado,
+            oferta_analizada=oferta_analizada,
+            brechas=comparacion.brechas,
+            respuestas_usuario=respuestas or [],
+            idioma=opciones.idioma,
+            longitud=opciones.longitud,
+            rigor=opciones.rigor,
+            tono=opciones.tono,
+            enfasis=opciones.enfasis,
+            nivel_puesto=opciones.nivel_puesto,
+            guia_carrera=guia_carrera,
+        )
+        reescritura = await self._reescribir(coordinacion, entrada)
 
-        verificacion = await asyncio.to_thread(
-            self.verifier.verify_all,
+        await avisar("verificando", "Verificando fidelidad de cada cambio propuesto...")
+        verificacion = await self._verificar(
+            coordinacion,
             VerificacionInput(
                 texto_enmascarado=cv_enmascarado,
                 cv_analizado=cv_analizado,
                 cambios=reescritura.cambios,
-                rigor=rigor,
+                respuestas_usuario=respuestas or [],
+                rigor=opciones.rigor,
             ),
         )
+        verificacion, avisos = aplicar_longitud(verificacion, opciones.longitud)
         resultado = _build_result(
             oferta_analizada,
             cv_analizado,
-            reescritura.advertencias,
+            [*reescritura.advertencias, *avisos],
             verificacion,
-            comparacion_inicial,
+            comparacion,
         )
+        return self._restore_result(resultado, {**enmascarado.mapa, **mapa_oferta})
 
-        return self._restore_result(resultado, enmascarado.mapa)
-    def _finish_pipeline(
-        self,
-        *,
-        cv_texto: str,
-        oferta_analizada: OfertaAnalizada,
-        cv_analizado: CVAnalizado,
-        rigor: ModoRigor,
-        idioma: IdiomaDocumento,
-    ) -> ResultadoPipelineAdaptacion:
-        comparacion_inicial = self.comparator.compare(
-            ComparacionInput(
-                cv=cv_analizado,
-                oferta=oferta_analizada,
+    async def _reescribir(self, coordinacion: Coordinacion, entrada: ReescrituraInput):
+        propuestas = []
+        for seccion in self.rewriter.secciones(entrada):
+            cambios = await coordinacion.ejecutar(
+                "reescritor", partial(self.rewriter.rewrite_section, seccion, entrada)
             )
-        )
-        reescritura = self.rewriter.rewrite(
-            ReescrituraInput(
-                texto_enmascarado=cv_texto,
-                cv_analizado=cv_analizado,
-                oferta_analizada=oferta_analizada,
-                idioma=idioma,
-                rigor=rigor,
+            propuestas.append((seccion, cambios))
+        return self.rewriter.consolidar(entrada, propuestas)
+
+    async def _verificar(
+        self, coordinacion: Coordinacion, entrada: VerificacionInput
+    ) -> ResultadoVerificacion:
+        verificados = []
+        for cambio in entrada.cambios:
+            verificados.append(
+                await coordinacion.ejecutar(
+                    "verificador",
+                    partial(
+                        self.verifier.verify_change,
+                        cambio,
+                        texto_enmascarado=entrada.texto_enmascarado,
+                        cv_analizado=entrada.cv_analizado,
+                        respuestas_usuario=entrada.respuestas_usuario,
+                        rigor=entrada.rigor,
+                    ),
+                )
             )
-        )
-        verificacion = self.verifier.verify_all(
-            VerificacionInput(
-                texto_enmascarado=cv_texto,
-                cv_analizado=cv_analizado,
-                cambios=reescritura.cambios,
-                rigor=rigor,
-            )
-        )
-        return _build_result(
-            oferta_analizada,
-            cv_analizado,
-            reescritura.advertencias,
-            verificacion,
-            comparacion_inicial,
-        )
+        return resumir_verificacion(verificados)
+
+    def _enmascarar_oferta(self, texto: str) -> tuple[str, dict[str, str]]:
+        """Enmascara la oferta con marcadores propios, sin chocar con los del CV (RN04)."""
+        enmascarado = self.masker.mask(texto)
+        resultado = enmascarado.texto_enmascarado
+        mapa: dict[str, str] = {}
+        for marcador, original in enmascarado.mapa.items():
+            propio = "[OFERTA_" + marcador.lstrip("[")
+            resultado = resultado.replace(marcador, propio)
+            mapa[propio] = original
+        return resultado, mapa
 
     def _restore_result(
         self,
         resultado: ResultadoPipelineAdaptacion,
         mapa: dict[str, str],
     ) -> ResultadoPipelineAdaptacion:
-
-        datos = resultado.model_dump()
-
         def restaurar_valores(valor):
             if isinstance(valor, str):
                 return self.masker.restore(valor, mapa)
-
             if isinstance(valor, list):
                 return [restaurar_valores(item) for item in valor]
-
             if isinstance(valor, dict):
-                return {
-                    clave: restaurar_valores(item)
-                    for clave, item in valor.items()
-                }
-
+                return {clave: restaurar_valores(item) for clave, item in valor.items()}
             return valor
 
-        datos_restaurados = restaurar_valores(datos)
+        return ResultadoPipelineAdaptacion.model_validate(
+            restaurar_valores(resultado.model_dump())
+        )
 
-        return ResultadoPipelineAdaptacion.model_validate(datos_restaurados)
+
+def aplicar_longitud(
+    verificacion: ResultadoVerificacion, longitud: str
+) -> tuple[ResultadoVerificacion, list[str]]:
+    """Hace cumplir la longitud pedida: `corta` no alarga y `detallada` no recorta."""
+    if longitud == "original":
+        return verificacion, []
+    cambios: list[CambioVerificado] = []
+    avisos: list[str] = []
+    for cambio in verificacion.cambios:
+        diferencia = len(cambio.texto_propuesto) - len(cambio.texto_original)
+        incumple = diferencia > 0 if longitud == "corta" else diferencia < 0
+        if incumple and cambio.estado == "propuesto":
+            razon = f"La propuesta no respeta la longitud «{longitud}» elegida."
+            cambio = cambio.model_copy(
+                update={"estado": "bloqueado", "razon_verificacion": razon}
+            )
+            avisos.append(f"[{cambio.seccion}] {razon}")
+        cambios.append(cambio)
+    return resumir_verificacion(cambios), avisos
+
+
+def _preguntas_por_bloqueo(cambios: list[CambioVerificado]) -> list[str]:
+    """Pide el dato que falta en vez de inventarlo (RF19, RN07)."""
+    preguntas: list[str] = []
+    for cambio in cambios:
+        for dato in cambio.afirmaciones_no_respaldadas:
+            if re.fullmatch(r"\[[A-Z0-9_]+\]", dato.strip()):
+                continue
+            pregunta = (
+                f"En «{cambio.seccion}» se descartó una afirmación sin respaldo: «{dato}». "
+                "Si es cierta, explica con un dato concreto dónde la aplicaste."
+            )
+            if pregunta not in preguntas:
+                preguntas.append(pregunta)
+    return preguntas
+
 
 def _build_result(
     oferta_analizada: OfertaAnalizada,
     cv_analizado: CVAnalizado,
     advertencias: list[str],
-    verificacion,
+    verificacion: ResultadoVerificacion,
     comparacion_inicial: ResultadoComparacion | None = None,
 ) -> ResultadoPipelineAdaptacion:
     cambios_salida = [
@@ -245,12 +311,13 @@ def _build_result(
         cv=cv_analizado,
         comparacion_inicial=comparacion_inicial,
         puntaje_inicial=(
-        comparacion_inicial.puntaje_inicial
-        if comparacion_inicial is not None
-        else None
-    ),
+            comparacion_inicial.puntaje_inicial if comparacion_inicial is not None else None
+        ),
         cambios=cambios_salida,
         advertencias=advertencias,
+        preguntas_verificacion=_preguntas_por_bloqueo(
+            [c for c in verificacion.cambios if c.estado == "bloqueado"]
+        ),
         total_propuestos=verificacion.total_propuestos,
         total_bloqueados=verificacion.total_bloqueados,
         total_reintentos=verificacion.total_reintentos,

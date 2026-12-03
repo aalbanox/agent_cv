@@ -6,6 +6,7 @@ load_dotenv()
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from agente_cv.api.errors import ErrorApi, manejar_error_api
 from agente_cv.api.routes import router
 from agente_cv.api.adaptations import router as adaptations_router
 from agente_cv.api.master_cv_routes import router as master_cv_router
@@ -22,6 +23,7 @@ def _parse_allowed_origins() -> list[str]:
 allowed_origins = _parse_allowed_origins()
 
 app = FastAPI(title="AgenteCV API")
+app.add_exception_handler(ErrorApi, manejar_error_api)
 
 app.add_middleware(
     CORSMiddleware,

@@ -13,6 +13,15 @@
 
 > **Actualización del 03/12/2026:** se integró el recorrido frontend con T14. La rama de Albano registra una prueba en Edge contra FastAPI y SQLite con un proveedor real. La suite actual tiene 126 pruebas; lint y build frontend pasan. T11 aplica pesos 60/25/7.5/7.5, redistribución y rúbrica 100/50/0; RN09 sigue pendiente y la API v1 oculta sus puntajes preliminares. Esta actualización no hizo llamadas LLM. Se añadió un comando local limitado a SQLite para habilitar el primer administrador. **Prioridad inmediata: validar RN09, revisar la integración con el equipo y cerrar T19. Docker y PostgreSQL se posponen para la etapa final.**
 
+> **Reparto vigente:** el trabajo pendiente se ejecuta en un solo frente según
+> [REPARTO_FINAL.md](./REPARTO_FINAL.md); el estado por requisito está en
+> [MATRIZ_COBERTURA.md](./MATRIZ_COBERTURA.md). Suite actual: 152 pruebas.
+>
+> **Decisión sobre T10:** `OrchestratorService` se integró en el pipeline y es el
+> único mecanismo de coordinación. Se sustituyó su interfaz por prompts por una de
+> funciones y el límite pasó de 60 s a 30 s por invocación y 3 min en total, como
+> pide RN10.
+
 ## Orden de trabajo actual
 
 1. **Primero: funcionamiento local.** El flujo de carga, SSE, decisiones y exportación ya está conectado a FastAPI/SQLite; revisar la evidencia registrada, resolver fallas pendientes y cerrar T19 con el equipo.
@@ -258,7 +267,7 @@ Aplicar a cada entrega, sin necesidad de crear una actividad nueva:
 | T11 | Cruz / Valencia | Ponderación y rúbrica implementadas; el resultado sigue siendo preliminar hasta validar la interpretación completa de RN09. | Revisar con el equipo las equivalencias explícitas de nivel/formación y validar RN09 antes de exponer puntaje ATS definitivo. |
 | T14/T15/T18 | Cruz / Arévalo / Valencia | Carga, SSE, decisiones y exportación pasaron en navegador con FastAPI y SQLite. | Validar PostgreSQL y Docker en la etapa final. |
 | T04/T15/T18 | Arévalo / equipo | El recorrido obtiene las propuestas desde la API y la navegación de acceso y ayuda tiene rutas declaradas. | Usar un CV sintético al ensayar la demo. |
-| T10 | Centeno / Valencia | `OrchestratorService` existe, pero el pipeline usa su propia coordinación. | Acordar si se integra el servicio técnico o se ajusta el alcance de T10. |
+| T10 | Centeno / Valencia | Resuelto: orquestador integrado en el pipeline con límites de RN10. | Revisar la decisión D9 del reparto. |
 | T01/T03/T20 | Nuñez / Centeno | El scaffolding y `docker compose config --quiet` están listos; no se ha iniciado Docker ni validado PostgreSQL. Es una verificación de etapa final, no un bloqueo del flujo local con SQLite. | Posponer arranque de contenedores, migración PostgreSQL y despliegue hasta aprobar el recorrido local. |
 | T23 | Valencia / equipo | README, contrato y cronograma actualizados para el avance local; el registro del equipo sigue incompleto. | Cada responsable debe registrar su uso de IA; acordar congelamiento después de validar T19. |
 

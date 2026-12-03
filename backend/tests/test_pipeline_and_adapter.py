@@ -1,7 +1,6 @@
 import asyncio
 import json
 import sys
-import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -16,13 +15,13 @@ if str(BACKEND_DIR) not in sys.path:
 
 from agente_cv.adapters.llm_adapter import LLMAdapter
 from agente_cv.api.routes import (
+    reservar_cuota_legada,
     get_llm,
     get_pipeline,
     router,
     verify_access_and_rate_limit,
 )
 from agente_cv.ports.llm import InvalidLLMResponse, LLMPort
-from agente_cv.services.orchestrator import OrchestratorService
 from agente_cv.services.pipeline import AdaptationPipelineService
 from agente_cv.services._llm_helpers import StructuredOutputError, invoke_structured
 from agente_cv.core.auth import get_current_user
@@ -224,41 +223,6 @@ class TestStructuredOutput(unittest.TestCase):
             )
 
 
-class TestOrchestratorService(unittest.TestCase):
-    def test_reintentos_paralelismo_y_timeout_con_llm_port(self):
-        attempts = {"flaky": 0}
-
-        def handler(prompt, esquema, _):
-            if prompt == "lento":
-                time.sleep(0.15)
-                return {"titulo": "Tarde", "puntaje": 1}
-            if prompt == "inestable":
-                attempts["flaky"] += 1
-                if attempts["flaky"] == 1:
-                    raise RuntimeError("Fallo transitorio")
-                return {"titulo": "Recuperado", "puntaje": 95}
-            return {"titulo": "Ok", "puntaje": 80}
-
-        orchestrator = OrchestratorService(
-            _StubLLMPort(handler),
-            max_reintentos=2,
-            timeout_segundos=0.05,
-        )
-        resultados = asyncio.run(
-            orchestrator.procesar_en_paralelo(
-                [
-                    {"prompt": "rapido", "esquema": _DemoSchema},
-                    {"prompt": "inestable", "esquema": _DemoSchema},
-                    {"prompt": "lento", "esquema": _DemoSchema},
-                ]
-            )
-        )
-
-        self.assertEqual(resultados[0], {"titulo": "Ok", "puntaje": 80})
-        self.assertEqual(resultados[1], {"titulo": "Recuperado", "puntaje": 95})
-        self.assertIn("error", resultados[2])
-
-
 class TestAdaptationPipeline(unittest.TestCase):
     def test_pipeline_completo_con_progreso_y_verificacion(self):
         respuestas = iter(
@@ -458,6 +422,7 @@ class TestAdaptationSSEEndpoint(unittest.TestCase):
     def _crear_app_con_llm(self, llm):
         app = FastAPI()
         app.include_router(router)
+        app.dependency_overrides[reservar_cuota_legada] = lambda: _CuotaFalsa
         app.dependency_overrides[get_llm] = lambda: llm
         app.dependency_overrides[verify_access_and_rate_limit] = lambda: None
         app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
@@ -483,6 +448,7 @@ class TestAdaptationSSEEndpoint(unittest.TestCase):
         app = FastAPI()
         app.include_router(router)
 
+        app.dependency_overrides[reservar_cuota_legada] = lambda: _CuotaFalsa
         app.dependency_overrides[get_pipeline] = FakePipeline
         app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
         id="usuario-prueba"
@@ -602,5 +568,7 @@ class TestAdaptationSSEEndpoint(unittest.TestCase):
         self.assertNotIn("completado", [evento["status"] for evento in eventos])
 
 
-if __name__ == "__main__":
-    unittest.main()
+
+class _CuotaFalsa:
+    def cerrar(self, *_):
+        pass

@@ -5,11 +5,13 @@ import json
 import logging
 import os
 import time
-from typing import AsyncGenerator
+from datetime import datetime
+from typing import AsyncGenerator, Callable
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
+from sqlalchemy.orm import Session
 
 from agente_cv.adapters.llm_adapter import LLMAdapter
 from agente_cv.adapters.masker import RegexMasker
@@ -17,7 +19,10 @@ from agente_cv.ports.llm import LLMPort
 from agente_cv.schemas.analysis import IdiomaDocumento
 from agente_cv.schemas.rewriting import ModoRigor
 from agente_cv.services.pipeline import AdaptationPipelineService
+from agente_cv.services import ejecuciones, traza
 from agente_cv.core.auth import get_current_user
+from agente_cv.db.dependencies import get_db
+from agente_cv.api.errors import ErrorApi
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +30,8 @@ router = APIRouter()
 
 RATE_LIMIT_MAX_REQUESTS = 10
 RATE_LIMIT_WINDOW_SECONDS = 60.0
+# Revisar una propuesta genera muchas peticiones baratas y sin LLM.
+READ_RATE_LIMIT_MAX_REQUESTS = 120
 
 
 class InMemoryRateLimiter:
@@ -54,6 +61,7 @@ class InMemoryRateLimiter:
 
 
 rate_limiter = InMemoryRateLimiter()
+read_rate_limiter = InMemoryRateLimiter(max_requests=READ_RATE_LIMIT_MAX_REQUESTS)
 
 
 def get_llm() -> LLMPort:
@@ -68,6 +76,15 @@ def get_pipeline(llm: LLMPort = Depends(get_llm)) -> AdaptationPipelineService:
 def verify_rate_limit(request: Request) -> None:
     client_ip = request.client.host if request.client else "unknown"
     rate_limiter.check(client_ip)
+
+
+def verify_read_rate_limit(request: Request) -> None:
+    client_ip = request.client.host if request.client else "unknown"
+    read_rate_limiter.check(client_ip)
+
+
+def get_ahora() -> datetime:
+    return ejecuciones.ahora_utc()
 
 
 def verify_access_and_rate_limit(
@@ -119,17 +136,65 @@ def _sse_event(payload: dict) -> str:
     return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
 
+class CuotaLegada:
+    """Aplica RN11 y deja traza también en la ruta de compatibilidad."""
+
+    def __init__(self, session: Session, usuario_id: str):
+        try:
+            ejecucion = ejecuciones.reservar(session, usuario_id, "adaptacion", ejecuciones.ahora_utc())
+        except ejecuciones.LimiteDiarioAlcanzado as exc:
+            raise ErrorApi(
+                429,
+                "LIMITE_DIARIO",
+                f"Alcanzaste el límite de {ejecuciones.LIMITE_DIARIO} adaptaciones hoy.",
+                extra={"renueva": exc.renueva.isoformat()},
+            ) from None
+        self.session = session
+        self.id = ejecucion.id
+        self.trace_id = ejecucion.trace_id
+
+    def cerrar(self, collector, inicio: float, estado: str, codigo: str | None = None) -> None:
+        ejecuciones.finalizar(
+            self.session, self.id, collector, inicio=inicio, estado=estado, codigo_error=codigo
+        )
+        self.session.commit()
+
+
+def reservar_cuota_legada(
+    _: None = Depends(verify_access_and_rate_limit),
+    usuario=Depends(get_current_user),
+    session: Session = Depends(get_db),
+) -> Callable[[], CuotaLegada]:
+    """Devuelve la reserva sin ejecutarla: una petición inválida no gasta cupo."""
+    return lambda: CuotaLegada(session, usuario.id)
+
+
+def _sin_puntajes(resultado: dict) -> dict:
+    """RN09 sin validar: esta ruta tampoco publica puntajes."""
+    resultado.pop("puntaje_inicial", None)
+    comparacion = resultado.get("comparacion_inicial")
+    if isinstance(comparacion, dict):
+        comparacion.pop("puntaje_inicial", None)
+        for requisito in comparacion.get("requisitos_evaluados", []):
+            requisito.pop("puntaje", None)
+    return resultado
+
+
 @router.post("/api/adaptar")
 async def adaptar_cv(
     peticion: PeticionAdaptacion,
     _: None = Depends(verify_access_and_rate_limit),
     usuario=Depends(get_current_user),
     pipeline: AdaptationPipelineService = Depends(get_pipeline),
+    reservar: Callable[[], CuotaLegada] = Depends(reservar_cuota_legada),
 ) -> StreamingResponse:
-    """Endpoint SSE (T17) que ejecuta análisis, reescritura y verificación."""
+    """Endpoint SSE (T17) de compatibilidad, sin persistir CV ni propuesta."""
+    cuota = reservar()
 
     async def generador_eventos() -> AsyncGenerator[str, None]:
         queue: asyncio.Queue[dict | None] = asyncio.Queue()
+        collector = traza.RecolectorTraza()
+        inicio = time.monotonic()
 
         async def on_progress(stage: str, message: str) -> None:
             await queue.put({"status": stage, "message": message})
@@ -137,27 +202,25 @@ async def adaptar_cv(
         async def run_pipeline() -> None:
             try:
                 await queue.put({"status": "iniciando", "message": "Recibiendo solicitud..."})
-                resultado = await pipeline.run(
-                    cv_texto=peticion.cv_texto,
-                    oferta_texto=peticion.oferta_texto,
-                    rigor=peticion.rigor,
-                    idioma=peticion.idioma,
-                    on_progress=on_progress,
-                )
-                await queue.put(
-                    {
-                        "status": "completado",
-                        "resultado": resultado.model_dump(),
-                    }
-                )
+                with traza.recolectar(collector):
+                    resultado = await pipeline.run(
+                        cv_texto=peticion.cv_texto,
+                        oferta_texto=peticion.oferta_texto,
+                        rigor=peticion.rigor,
+                        idioma=peticion.idioma,
+                        on_progress=on_progress,
+                    )
+                datos = _sin_puntajes(resultado.model_dump())
+                cuota.cerrar(collector, inicio, "completada")
+                await queue.put({"status": "completado", "resultado": datos})
             except Exception as exc:
-                logger.exception("Error ejecutando pipeline SSE: %s", type(exc).__name__)
-                await queue.put(
-                    {
-                        "status": "error",
-                        "message": "No se pudo completar la adaptación del CV.",
-                    }
+                codigo, mensaje = ejecuciones.clasificar_error(
+                    exc, "No se pudo completar la adaptación del CV."
                 )
+                # Sin traza de pila: puede incluir respuestas del proveedor.
+                logger.error("Error en el pipeline SSE (%s): %s", codigo, type(exc).__name__)
+                cuota.cerrar(collector, inicio, "fallida", codigo)
+                await queue.put({"status": "error", "code": codigo, "message": mensaje})
             finally:
                 await queue.put(None)
 

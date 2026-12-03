@@ -33,6 +33,10 @@ class ReescrituraInput(BaseModel):
     idioma: IdiomaDocumento = "es"
     longitud: LongitudCV = "original"
     rigor: ModoRigor = "moderado"
+    tono: str = "neutro"
+    enfasis: str = "equilibrado"
+    nivel_puesto: str = "sin_especificar"
+    guia_carrera: str = ""
 
     @field_validator("texto_enmascarado")
     @classmethod

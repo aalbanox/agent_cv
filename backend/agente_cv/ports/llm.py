@@ -9,6 +9,14 @@ class InvalidLLMResponse(RuntimeError):
     """Un proveedor respondió, pero su contenido no cumple el esquema solicitado."""
 
 
+class ProveedoresNoDisponibles(RuntimeError):
+    """Todos los proveedores configurados fallaron (RN12)."""
+
+
+class ProveedorNoConfigurado(ValueError):
+    """No hay ningún proveedor LLM configurado."""
+
+
 class LLMPort(ABC):
     """
     Puerto abstracto para interacción con Modelos de Lenguaje (LLM).

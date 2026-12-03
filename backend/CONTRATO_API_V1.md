@@ -12,20 +12,14 @@ Alcance: autenticación, adaptación persistida, decisiones y exportación.
 - La API responde `404` tanto para recursos inexistentes como para recursos de otro usuario.
 - Los datos del CV solo se envían a los subagentes después de enmascararlos.
 - El archivo original y el mapa reversible se conservan asociados al propietario para permitir decisiones y exportación posterior. Deben cifrarse en reposo, no incluirse en logs y eliminarse al borrar la cuenta o el CV. Todo acceso remoto a la API debe usar TLS. La clave de cifrado se configura como secreto del backend, nunca en el frontend ni en Git.
-- El endpoint de compatibilidad `/api/adaptar` devuelve una comparación T11
-  preliminar: 60 % requisitos obligatorios, 25 % deseables, 7.5 %
-  nivel/experiencia y 7.5 % formación. Redistribuye el peso de categorías que
-  la oferta no solicita. Los niveles explícitos usan una rúbrica 100/50/0; si
-  falta evidencia verificable para comparar un criterio de nivel/formación, el
-  requisito y el puntaje final quedan nulos y se solicitan aclaraciones. El
-  resultado no es definitivo hasta validar RN09. La API persistida v1 no
-  expondrá puntaje hasta completar esa validación.
-- En `comparacion_inicial`, cada requisito incluye `dimension`, `puntaje`
-  (`0`, `50`, `100` o `null`) y `cumple` (`true`, `false` o `null`). Un valor
-  `null` significa que falta evidencia explícita o precisión en la oferta, no
-  que el requisito se incumplió. `preguntas_aclaratorias` enumera lo que falta
-  resolver; `puntaje_inicial` queda `null` mientras haya algún criterio
-  aplicable indeterminado.
+- Ninguna ruta publica puntajes. La comparación T11 es interna y preliminar:
+  60 % requisitos obligatorios, 25 % deseables, 7.5 % nivel/experiencia y 7.5 %
+  formación, con redistribución de las categorías que la oferta no solicita y
+  rúbrica 100/50/0 para niveles explícitos. No es definitiva hasta validar RN09.
+- En `comparacion_inicial` de `/api/adaptar`, cada requisito incluye `dimension`
+  y `cumple` (`true`, `false` o `null`), sin campos de puntaje. `null` significa
+  que falta evidencia explícita o precisión en la oferta, no que el requisito se
+  incumplió. `preguntas_aclaratorias` enumera lo que falta resolver.
 - No se extrae una oferta desde una URL en esta versión. El cliente envía `oferta_texto`.
 
 ## Autenticación
@@ -96,10 +90,14 @@ Requiere Bearer token. `Content-Type: multipart/form-data`. La respuesta es `tex
 
 | Campo | Tipo | Requerido | Regla |
 | --- | --- | --- | --- |
-| `cv_archivo` | archivo | Sí | PDF o DOCX, máximo 5 MiB |
-| `oferta_texto` | texto | Sí | No vacío, máximo 100 000 caracteres |
+| `cv_archivo` | archivo | Uno de los dos | PDF o DOCX, máximo 5 MiB |
+| `cv_id` | texto | Uno de los dos | CV propio ya guardado |
+| `oferta_texto` | texto | Uno de los dos | No vacío, máximo 100 000 caracteres |
+| `oferta_id` | texto | Uno de los dos | Oferta propia ya guardada |
 | `rigor` | texto | No | `moderado` por defecto o `estricto` |
 | `idioma` | texto | No | `es` por defecto o `en` |
+
+Las demás opciones se describen en [Límites, errores y trazas](#límites-errores-y-trazas).
 
 El backend valida y parsea el documento con `DocumentParser`, enmascara el texto con `MaskerPort` y solo después inicia llamadas a los LLM. No se acepta un `usuario_id` en el formulario.
 
@@ -236,6 +234,40 @@ Después de comenzar SSE, el servidor conserva el HTTP `200` del stream y report
   LLM. PostgreSQL y el despliegue siguen pendientes.
 - La clave se configura fuera de Git y nunca se devuelve a clientes. Definir su
   ciclo de rotación sigue pendiente.
+
+## Límites, errores y trazas
+
+- `POST /api/v1/adaptaciones` admite `cv_archivo` o `cv_id`, y `oferta_texto` u
+  `oferta_id`. Opciones: `rigor` (`moderado`, `estricto`), `idioma` (`es`, `en`),
+  `longitud` (`corta`, `original`, `detallada`), `tono` (`neutro`, `formal`,
+  `directo`), `enfasis` (`equilibrado`, `experiencia`, `habilidades`,
+  `proyectos`, `formacion`), `nivel_puesto` (`sin_especificar`, `practicante`,
+  `junior`, `semi_senior`, `senior`) y `carrera_id`. El rigor y la longitud se
+  hacen cumplir; el resto orienta al reescritor.
+- `POST /api/v1/adaptaciones/{id}/respuestas` recibe
+  `{"respuestas":[{"pregunta_id","texto"}]}`, rechaza datos personales con `422` y
+  devuelve el SSE de una adaptación nueva.
+- La consulta de una adaptación añade `trace_id`, `opciones`, `preguntas`,
+  `explicacion.inicial`, `explicacion.final` (nula hasta decidir todo) y
+  `puntaje.visible: false`.
+- Exportar admite `plantilla_id`; `idioma` y `longitud` son opcionales y, si se
+  envían, deben coincidir con los de la adaptación (`409`).
+- Máximo 10 adaptaciones por usuario y día (hora de Lima, configurable con
+  `LIMITE_DIARIO_UTC_OFFSET`). Al excederlo: `429` con
+  `{"detail":"...","error":{"codigo":"LIMITE_DIARIO","renueva":"..."}}`.
+  `/api/adaptar` consume el mismo cupo.
+- Por IP y minuto: 10 solicitudes que crean adaptaciones; 120 de consulta,
+  decisión y exportación.
+- Cada invocación de un subagente tiene 30 s (un reintento si se agota) y la
+  adaptación completa 3 min. Cada proveedor LLM tiene 14 s
+  (`LLM_TIMEOUT_PROVEEDOR_SEGUNDOS`).
+- Los eventos SSE incluyen `trace_id`. Códigos de error: `tiempo_agotado`,
+  `proveedores_no_disponibles`, `proveedor_no_configurado`, `respuesta_invalida`,
+  `adaptacion_fallida`. Nunca se guarda un resultado parcial.
+- Una oferta con texto idéntico del mismo usuario se reutiliza. Cuando todos los
+  cambios tienen decisión se guarda una versión nueva si el contenido o la
+  plantilla difieren de las anteriores; el CV original no cambia.
+- La migración `0006` es necesaria para estas funciones.
 
 ## Compatibilidad y alcance pendiente
 

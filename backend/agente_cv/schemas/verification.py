@@ -38,6 +38,7 @@ class CambioVerificado(BaseModel):
     reintentos: int = Field(default=0, ge=0, le=MAX_REINTENTOS_VERIFICADOR)
     estado: EstadoCambioVerificado
     razon_verificacion: str = ""
+    afirmaciones_no_respaldadas: list[str] = Field(default_factory=list)
 
 
 class VerificacionInput(BaseModel):

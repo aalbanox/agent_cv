@@ -14,7 +14,33 @@ class RegexMasker(MaskerPort):
             r"(?<!\d)(?:\+?51[\s.-]?)?9\d{2}[\s.-]?\d{3}[\s.-]?\d{3}(?!\d)"
         ),
         "DNI": re.compile(r"(?<!\d)\d{8}(?!\d)"),
+        "PERFIL": re.compile(
+            r"(?i)(?:https?://)?(?:[a-z]{2,3}\.)?(?:linkedin\.com/in|github\.com)/"
+            r"[^\s,;|()<>\[\]]+"
+        ),
     }
+
+    # Valores que solo se reconocen cuando llevan una etiqueta al inicio de línea.
+    PATRONES_ETIQUETADOS = (
+        (
+            "DNI",
+            re.compile(
+                r"(?im)^(\s*(?:dni|documento(?:\s+de\s+identidad)?)\s*(?:n[°ºo]\.?)?\s*:?\s*)"
+                r"(\d{2}[ .]\d{3}[ .]\d{3})(?!\d)"
+            ),
+        ),
+        (
+            "DOCUMENTO",
+            re.compile(
+                r"(?im)^(\s*(?:carn[eé]t?\s+de\s+extranjer[ií]a|c\.?e\.?|pasaporte|passport)"
+                r"\s*(?:n[°ºo]\.?)?\s*:\s*)([A-Z0-9-]{6,15})"
+            ),
+        ),
+        (
+            "DIRECCION",
+            re.compile(r"(?im)^(\s*(?:direcci[oó]n|domicilio|address)\s*:\s*)([^\r\n|\[]+)"),
+        ),
+    )
 
     PATRON_NOMBRE = re.compile(
         r"(?im)^(\s*(?:nombres?\s+y\s+apellidos?|apellidos?\s+y\s+nombres?|"
@@ -22,8 +48,8 @@ class RegexMasker(MaskerPort):
         r"nombre|name)\s*:\s*)([^\r\n,;|]+)"
     )
     PATRON_TELEFONO_ETIQUETADO = re.compile(
-        r"(?im)^(\s*(?:tel[eé]fono|celular|m[oó]vil|whatsapp|phone|mobile)"
-        r"\s*:\s*)(\+?\d(?:[\s().-]*\d){6,14})(?!\d)"
+        r"(?im)^(\s*(?:tel[eé]fono|telf?\.?|cel\.?|celular|m[oó]vil|whatsapp|phone|mobile)"
+        r"\s*:\s*)((?:\(\d{1,3}\)[\s.-]*)?\+?\d(?:[\s().-]*\d){6,14})(?!\d)"
     )
 
     def mask(self, texto: str) -> MaskedText:
@@ -32,6 +58,9 @@ class RegexMasker(MaskerPort):
 
         mapa: dict[str, str] = {}
         contadores: dict[str, int] = {}
+        # Un texto ya enmascarado conserva sus marcadores: la numeración continúa.
+        for tipo, numero in re.findall(r"\[([A-Z]+)_(\d+)\]", texto):
+            contadores[tipo] = max(contadores.get(tipo, 0), int(numero))
 
         def reemplazar(tipo: str, valor: str) -> str:
 
@@ -45,6 +74,12 @@ class RegexMasker(MaskerPort):
             return marcador
 
         resultado = texto
+
+        for tipo, patron in self.PATRONES_ETIQUETADOS:
+            resultado = patron.sub(
+                lambda c, t=tipo: c.group(1) + reemplazar(t, c.group(2)),
+                resultado,
+            )
 
         for tipo, patron in self.PATRONES.items():
             resultado = patron.sub(

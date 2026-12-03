@@ -1,14 +1,25 @@
 import json
 import logging
 import os
+import time
 from dataclasses import dataclass
 from typing import Any, Callable, Literal, Optional, Type, TypeVar
 from uuid import uuid4
 from pydantic import BaseModel, ValidationError
 
-from agente_cv.ports.llm import InvalidLLMResponse, LLMPort
+from agente_cv.ports.llm import (
+    InvalidLLMResponse,
+    LLMPort,
+    ProveedoresNoDisponibles,
+    ProveedorNoConfigurado,
+)
+from agente_cv.services import traza
 
 logger = logging.getLogger(__name__)
+
+# Gemini y Groq deben caber juntos en los 30 s de un subagente (RN10, RN12).
+# La API de Gemini no admite plazos menores de 10 s.
+TIMEOUT_PROVEEDOR_SEGUNDOS = 14.0
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -54,6 +65,12 @@ def _contexto_error(exc: Exception) -> str:
     return "; ".join(contexto) if contexto else "sin código o estado disponible"
 
 
+def _anotar_tokens(uso: list[int] | None, metadatos: Any, campo: str) -> None:
+    valor = getattr(metadatos, campo, None)
+    if uso is not None and isinstance(valor, int):
+        uso.append(valor)
+
+
 class LLMAdapter(LLMPort):
     """Adaptador de LLM con Gemini como proveedor principal y Groq como respaldo (T06)."""
 
@@ -67,8 +84,12 @@ class LLMAdapter(LLMPort):
         client_gemini: Any = None,
         client_groq: Any = None,
         on_provider_attempt: Callable[[ProviderAttempt], None] | None = None,
+        timeout_proveedor: float | None = None,
     ):
         self._on_provider_attempt = on_provider_attempt
+        self.timeout_proveedor = timeout_proveedor or float(
+            os.getenv("LLM_TIMEOUT_PROVEEDOR_SEGUNDOS") or TIMEOUT_PROVEEDOR_SEGUNDOS
+        )
         self.gemini_api_key = (
             gemini_api_key if gemini_api_key is not None else os.getenv("GEMINI_API_KEY")
         )
@@ -82,13 +103,23 @@ class LLMAdapter(LLMPort):
         if self.client_gemini is None and self.gemini_api_key:
             from google import genai
 
-            self.client_gemini = genai.Client(api_key=self.gemini_api_key)
+            from google.genai import types
+
+            self.client_gemini = genai.Client(
+                api_key=self.gemini_api_key,
+                http_options=types.HttpOptions(timeout=int(self.timeout_proveedor * 1000)),
+            )
 
         self.client_groq = client_groq
         if self.client_groq is None and self.groq_api_key:
             from groq import Groq
 
-            self.client_groq = Groq(api_key=self.groq_api_key)
+            # Sin reintentos internos: el respaldo y los plazos se controlan aquí.
+            self.client_groq = Groq(
+                api_key=self.groq_api_key,
+                timeout=self.timeout_proveedor,
+                max_retries=0,
+            )
 
     def generar(
         self,
@@ -97,7 +128,7 @@ class LLMAdapter(LLMPort):
         system_instruction: Optional[str] = None,
     ) -> dict[str, Any]:
         if not self.client_gemini and not self.client_groq:
-            raise ValueError(
+            raise ProveedorNoConfigurado(
                 "No se han configurado proveedores LLM (GEMINI_API_KEY o GROQ_API_KEY)."
             )
 
@@ -108,11 +139,15 @@ class LLMAdapter(LLMPort):
 
         if self.client_gemini is not None:
             attempt += 1
+            inicio = time.monotonic()
+            uso: list[int] = []
             try:
-                raw_text = self._generar_con_gemini(prompt, esquema, system_instruction)
+                raw_text = self._generar_con_gemini(prompt, esquema, system_instruction, uso)
                 resultado = self._parse_and_validate(raw_text, esquema)
             except InvalidLLMResponse as exc:
                 self._record_attempt(
+                    inicio=inicio,
+                    uso=uso,
                     call_id=call_id,
                     attempt=attempt,
                     provider="gemini",
@@ -126,6 +161,8 @@ class LLMAdapter(LLMPort):
                 errores.append("Gemini: respuesta inválida")
             except Exception as exc:
                 self._record_attempt(
+                    inicio=inicio,
+                    uso=uso,
                     call_id=call_id,
                     attempt=attempt,
                     provider="gemini",
@@ -142,6 +179,8 @@ class LLMAdapter(LLMPort):
                 errores.append(f"Gemini: {type(exc).__name__}")
             else:
                 self._record_attempt(
+                    inicio=inicio,
+                    uso=uso,
                     call_id=call_id,
                     attempt=attempt,
                     provider="gemini",
@@ -153,11 +192,15 @@ class LLMAdapter(LLMPort):
 
         if self.client_groq is not None:
             attempt += 1
+            inicio = time.monotonic()
+            uso: list[int] = []
             try:
-                raw_text = self._generar_con_groq(prompt, esquema, system_instruction)
+                raw_text = self._generar_con_groq(prompt, esquema, system_instruction, uso)
                 resultado = self._parse_and_validate(raw_text, esquema)
             except InvalidLLMResponse as exc:
                 self._record_attempt(
+                    inicio=inicio,
+                    uso=uso,
                     call_id=call_id,
                     attempt=attempt,
                     provider="groq",
@@ -171,6 +214,8 @@ class LLMAdapter(LLMPort):
                 errores.append("Groq: respuesta inválida")
             except Exception as exc:
                 self._record_attempt(
+                    inicio=inicio,
+                    uso=uso,
                     call_id=call_id,
                     attempt=attempt,
                     provider="groq",
@@ -187,6 +232,8 @@ class LLMAdapter(LLMPort):
                 errores.append(f"Groq: {type(exc).__name__}")
             else:
                 self._record_attempt(
+                    inicio=inicio,
+                    uso=uso,
                     call_id=call_id,
                     attempt=attempt,
                     provider="groq",
@@ -200,7 +247,7 @@ class LLMAdapter(LLMPort):
             raise InvalidLLMResponse(
                 "Los proveedores LLM devolvieron respuestas que no cumplen el esquema."
             ) from respuestas_invalidas[-1]
-        raise RuntimeError(
+        raise ProveedoresNoDisponibles(
             "Todos los proveedores LLM fallaron (" + "; ".join(errores) + ")."
         )
 
@@ -213,7 +260,17 @@ class LLMAdapter(LLMPort):
         schema: Type[BaseModel],
         outcome: Literal["success", "invalid_response", "error"],
         error: Exception | None = None,
+        inicio: float | None = None,
+        uso: list[int] | None = None,
     ) -> None:
+        traza.registrar_llamada(
+            proveedor=provider,
+            modelo=model,
+            estado=outcome,
+            duracion_ms=max(0, int((time.monotonic() - inicio) * 1000)) if inicio else 0,
+            intento=attempt,
+            tokens=uso[0] if uso else None,
+        )
         if self._on_provider_attempt is None:
             return
         self._on_provider_attempt(
@@ -233,6 +290,7 @@ class LLMAdapter(LLMPort):
         prompt: str,
         esquema: Type[T],
         system_instruction: Optional[str],
+        uso: list[int] | None = None,
     ) -> str:
         try:
             from google.genai import types
@@ -254,6 +312,7 @@ class LLMAdapter(LLMPort):
             contents=prompt,
             config=config,
         )
+        _anotar_tokens(uso, getattr(response, "usage_metadata", None), "total_token_count")
         return response.text
 
     def _generar_con_groq(
@@ -261,6 +320,7 @@ class LLMAdapter(LLMPort):
         prompt: str,
         esquema: Type[T],
         system_instruction: Optional[str],
+        uso: list[int] | None = None,
     ) -> str:
         schema_json = json.dumps(esquema.model_json_schema(), ensure_ascii=False)
         messages = []
@@ -280,6 +340,7 @@ class LLMAdapter(LLMPort):
             model=self.groq_model,
             response_format={"type": "json_object"},
         )
+        _anotar_tokens(uso, getattr(chat_completion, "usage", None), "total_tokens")
         return chat_completion.choices[0].message.content
 
     @staticmethod
