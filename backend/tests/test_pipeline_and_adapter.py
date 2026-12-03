@@ -334,6 +334,11 @@ class TestAdaptationPipeline(unittest.TestCase):
 
         self.assertEqual([e[0] for e in eventos], ["analizando", "reescribiendo", "verificando"])
         self.assertEqual(resultado.puesto_detectado, "Desarrollador Python")
+        self.assertEqual(resultado.puntaje_inicial, 60)
+        self.assertEqual(
+            resultado.comparacion_inicial.requisitos_evaluados[0].termino,
+            "Python",
+        )
         self.assertEqual(resultado.total_propuestos, 1)
         self.assertEqual(resultado.total_bloqueados, 0)
         self.assertEqual(resultado.cambios[0].estado, "propuesto")

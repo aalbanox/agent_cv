@@ -1,4 +1,3 @@
-
 import re
 import unicodedata
 
@@ -47,7 +46,10 @@ class RuleComparator:
                     for texto, normalizado in zip(
                         textos_cv, textos_normalizados
                     )
-                    if termino_normalizado in normalizado
+                    if self._contiene_termino(
+                        termino_normalizado,
+                        normalizado,
+                    )
                 ),
                 None,
             )
@@ -123,6 +125,11 @@ class RuleComparator:
             if unicodedata.category(c) != "Mn"
         )
         return re.sub(r"\s+", " ", texto).strip()
+
+    @staticmethod
+    def _contiene_termino(termino: str, texto: str) -> bool:
+        patron = rf"(?<!\w){re.escape(termino)}(?!\w)"
+        return re.search(patron, texto) is not None
 
     @staticmethod
     def _obtener_textos_cv(cv) -> list[str]:

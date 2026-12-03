@@ -10,7 +10,11 @@ Alcance: autenticación, adaptación persistida, decisiones y exportación. Este
 - La API responde `404` tanto para recursos inexistentes como para recursos de otro usuario.
 - Los datos del CV solo se envían a los subagentes después de enmascararlos.
 - El archivo original y el mapa reversible se conservan asociados al propietario para permitir decisiones y exportación posterior. Deben cifrarse en reposo, no incluirse en logs y eliminarse al borrar la cuenta o el CV. Todo acceso remoto a la API debe usar TLS. La clave de cifrado se configura como secreto del backend, nunca en el frontend ni en Git.
-- No se calcula ni devuelve puntaje ATS hasta que T11 implemente y valide el comparador.
+- El endpoint de compatibilidad `/api/adaptar` devuelve ahora un puntaje T11
+  preliminar basado en coincidencias literales (60 % requisitos obligatorios,
+  25 % deseables). El 15 % de nivel/formación sigue pendiente; no debe
+  presentarse como ATS definitivo. La API persistida v1 no expondrá puntaje
+  hasta validar RN09 completa.
 - No se extrae una oferta desde una URL en esta versión. El cliente envía `oferta_texto`.
 
 ## Autenticación
@@ -219,5 +223,6 @@ Después de comenzar SSE, el servidor conserva el HTTP `200` del stream y report
 ## Compatibilidad y alcance pendiente
 
 - `POST /api/adaptar` permanece temporalmente como contrato JSON sin persistencia para pruebas o compatibilidad. La interfaz nueva consume `/api/v1/adaptaciones`.
-- T05 implementa registro/login JWT, validación de roles, invitaciones obligatorias y autenticación de las rutas activas. La gestión de invitaciones, borrado de cuenta, comparador T11, endpoints de decisiones/exportación y el flujo de adaptación persistido siguen pendientes.
+- T05 implementa registro/login JWT, validación de roles, invitaciones obligatorias y autenticación de las rutas activas. `POST /admin/invitaciones` permite a administradores crear códigos; consultar/revocar invitaciones y borrar cuenta siguen pendientes.
+- T11 está integrado de forma preliminar en `/api/adaptar`; la regla de nivel/formación y su validación según RN09 siguen pendientes. Los endpoints de decisiones/exportación y el flujo de adaptación persistido también siguen pendientes.
 - Los responsables revisan este contrato antes de modificar sus módulos: Diego Alejandro Cruz Arce (auth/API/decisiones), Rodrigo Adrián Nuñez Inga (parser/exportación/persistencia), Gonzalo Mario Centeno Alanocca (SSE/orquestación) y Albano Arévalo Gatty (consumo frontend). Victor Manuel Valencia Gomez mantiene el contrato y coordina las pruebas de integración.

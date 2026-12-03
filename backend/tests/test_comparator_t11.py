@@ -79,6 +79,27 @@ class TestRuleComparator(unittest.TestCase):
 
         self.assertTrue(resultado.requisitos_evaluados[0].cumple)
 
+    def test_no_coincide_un_requisito_dentro_de_otra_palabra(self):
+        cv = CVAnalizado(
+            habilidades_detectadas=["JavaScript"],
+        )
+        oferta = OfertaAnalizada(
+            requisitos=[
+                RequisitoExtraido(
+                    tipo="obligatorio",
+                    termino="Java",
+                    categoria="lenguaje",
+                )
+            ]
+        )
+
+        resultado = self.comparator.compare(
+            ComparacionInput(cv=cv, oferta=oferta)
+        )
+
+        self.assertFalse(resultado.requisitos_evaluados[0].cumple)
+        self.assertEqual(resultado.brechas[0].requisito_faltante, "Java")
+
     def test_puntaje_es_determinista(self):
         cv = CVAnalizado(
             habilidades_detectadas=["Python", "Git"],

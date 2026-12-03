@@ -11,7 +11,7 @@
 - Marca las casillas secundarias cuando exista una entrega o artefacto identificable.
 - Marca la casilla principal solo después de comprobar el criterio de validación indicado. Una entrega parcial no cierra una tarea.
 
-> **Revisión del 01/12/2026:** la suite backend pasó (86 pruebas); `compileall`, `npm run build` y `npm run lint` pasaron. Se auditó la interfaz y se registraron ocho hallazgos en `../anti-slop/audit-001-2026-12-01.md`; no se corrigió UI porque la lleva Albano. Para T19, se verificó la ruta SSE con el pipeline backend real y un LLM simulado, además de CORS local, autenticación por token, rate limit y validación de entrada; la conexión de la interfaz sigue pendiente. Se completaron tres repeticiones por caso en T26. Gemini devolvió HTTP 429 en 13 intentos y Groq completó esos respaldos; el informe registra proveedor, modelo, esquema y estado por llamada. Se propusieron ocho cambios, sin bloqueos, y hubo cuatro reintentos del verificador. El puntaje ATS depende de T11. PostgreSQL y despliegue siguen sin validar. Python 3.12 sigue pendiente; las pruebas locales usaron Python 3.14.
+> **Actualización del 02/12/2026:** se integraron desde Cruz la creación de invitaciones administrativas (T05) y el comparador determinista T11. La suite backend se volvió a ejecutar: 94 pruebas pasaron en Python 3.14. El puntaje T11 es preliminar: pondera requisitos obligatorios (60 %) y deseables (25 %); falta definir y validar el 15 % de nivel/formación. No se hicieron llamadas LLM nuevas. La evaluación T26 histórica conserva ATS `null` porque es anterior al comparador. Para T19, SSE con LLM simulado, CORS local, token, rate limit y validación ya están probados; sigue pendiente conectar y validar la interfaz. `compileall`, build y lint frontend pasaron en la revisión anterior. PostgreSQL, despliegue y Python 3.12 siguen sin validar.
 
 ## Responsables y cola de revisión
 
@@ -61,7 +61,7 @@
   - Responsable: Cruz. Depende de: `T01`.
   - Validar: Flujo de autenticación, roles y códigos de invitación funcional (CU01).
   - [x] Entrega recibida e integrada parcialmente en Valencia (`b204740`).
-  - Evidencia (PR, commit, issue o prueba): Registro, login, JWT, `/me`, invitación obligatoria y protección de rutas están implementados. Faltan crear/administrar invitaciones y eliminar cuenta; por eso la tarea no se cierra.
+  - Evidencia (PR, commit, issue o prueba): Registro, login, JWT, `/me`, invitación obligatoria y protección de rutas están implementados. Se integró `POST /admin/invitaciones`, protegido para administradores y probado con respuestas 201/401/403. Faltan consultar/revocar invitaciones, eliminar cuenta y conectar la autenticación del frontend; la tarea no se cierra.
 
 - [ ] **T06 — Adaptador de LLM con Gemini y respaldo en Groq**
   - Responsable: Centeno. Depende de: `T01`.
@@ -99,8 +99,8 @@
 - [ ] **T11 — Comparador con reglas fijas (RN09)**
   - Responsable: Cruz. Depende de: `T07`.
   - Validar: Comparador funcionando con las reglas fijas de RN09.
-  - [ ] Entrega recibida.
-  - Evidencia (PR, commit, issue o prueba): Existe el esquema Pydantic de comparación en `schemas/comparison.py`, pero no encontré un servicio comparador ni una ruta que calcule requisitos, brechas y puntaje.
+  - [x] Entrega recibida.
+  - Evidencia (PR, commit, issue o prueba): Se integró `RuleComparator` al pipeline. Compara requisitos con evidencia, registra brechas y calcula un puntaje preliminar (60 % obligatorios, 25 % deseables). Las pruebas cubren normalización, coincidencia de términos, determinismo y pipeline. Falta definir/validar el 15 % de nivel y formación; no se cierra RN09 ni se presenta el puntaje como definitivo.
 
 - [ ] **T12 — Reescritor por sección con fuente de cada cambio**
   - Responsable: **Valencia (YO)**. Depende de: `T07`.
@@ -153,7 +153,7 @@
   - Responsable: Todos (incluido **Valencia / YO**). Depende de: `T17`.
   - Validar: Flujo completo probado de extremo a extremo y fallas de integración corregidas.
   - [ ] Entrega recibida / aportes completados.
-  - Evidencia (PR, commit, issue o prueba): Valencia añadió pruebas `TestClient` que recorren `/api/adaptar` con el pipeline backend real y un LLM simulado, y prueban CORS, token (401/403), rate limit (429) y validación (422); las 86 pruebas backend pasan. T19 sigue abierta: la interfaz aún opera en modo demo y no se conecta al backend; carga, SSE desde frontend, persistencia, decisiones y exportación siguen pendientes de integración y validación conjunta. La auditoría de UI está en `../anti-slop/audit-001-2026-12-01.md`; las correcciones esperan aprobación.
+  - Evidencia (PR, commit, issue o prueba): Valencia añadió pruebas `TestClient` que recorren `/api/adaptar` con el pipeline backend real y un LLM simulado, y prueban CORS, token (401/403), rate limit (429) y validación (422); las 94 pruebas backend pasan. T19 sigue abierta: la interfaz aún opera en modo demo y no se conecta al backend; carga, SSE desde frontend, persistencia, decisiones y exportación siguen pendientes de integración y validación conjunta. La auditoría de UI está en `../anti-slop/audit-001-2026-12-01.md`; las correcciones esperan aprobación.
 
 - [ ] **T20 — Despliegue: Cloudflare Pages, Render con Docker y Neon**
   - Responsable: Centeno / Nuñez. Depende de: `T19`.
@@ -177,7 +177,7 @@
   - Responsable: Todos (incluido **Valencia / YO**). Depende de: `T19`.
   - Validar: Alcance congelado, README actualizado y registro de uso de IA actualizado.
   - [ ] Entrega recibida / aportes completados.
-  - Evidencia (PR, commit, issue o prueba): README refleja el estado actual y 86 pruebas; `REGISTRO_USO_IA.md` documenta el aporte de Valencia y marca como incompleto el registro del equipo. No se congelan funciones mientras T19 siga pendiente.
+  - Evidencia (PR, commit, issue o prueba): README refleja el estado actual y 94 pruebas; `REGISTRO_USO_IA.md` documenta los aportes de Valencia y marca como incompleto el registro del equipo. No se congelan funciones mientras T19 siga pendiente.
 
 ### Etapa 4. Pruebas y entrega
 
@@ -198,7 +198,7 @@
   - Responsable: **Valencia (YO)**. Depende de: `T23`.
   - Validar: Tres repeticiones por caso con el LLM; puntajes y resultados del verificador registrados.
   - [ ] Implementación propia completada.
-  - Evidencia (PR, commit, issue o prueba): `backend/evaluacion_llm.py` admite de 1 a 3 repeticiones por caso. El informe completo está en `backend/evaluacion_llm_resultados_2026-12-01_completa_v2.json`: seis ejecuciones completadas, 40 llamadas al adaptador, 13 respaldos de Groq tras HTTP 429 de Gemini, ocho cambios propuestos, cero bloqueados y cuatro reintentos. El informe incluye proveedor por intento y no guarda prompts ni respuestas crudas. El puntaje ATS sigue pendiente de T11.
+  - Evidencia (PR, commit, issue o prueba): `backend/evaluacion_llm.py` admite de 1 a 3 repeticiones por caso. El informe completo está en `backend/evaluacion_llm_resultados_2026-12-01_completa_v2.json`: seis ejecuciones completadas, 40 llamadas al adaptador, 13 respaldos de Groq tras HTTP 429 de Gemini, ocho cambios propuestos, cero bloqueados y cuatro reintentos. El informe incluye proveedor por intento y no guarda prompts ni respuestas crudas; se generó antes de integrar T11, por lo que su puntaje ATS permanece `null`. El comparador actual es preliminar y no se repitieron llamadas LLM.
 
 - [ ] **T27 — Pruebas de rendimiento y de despliegue en la nube**
   - Responsable: Centeno. Depende de: `T23`.
@@ -243,9 +243,9 @@ Aplicar a cada entrega, sin necesidad de crear una actividad nueva:
 
 | ID | Responsable | Bloqueo / observación | Acción pendiente |
 | --- | --- | --- | --- |
-| T05 | Cruz / Valencia | Registro, JWT y control de roles integrados. Faltan administración de invitaciones y eliminación de cuenta; el frontend conserva login demo. | Completar los endpoints pendientes de T05 y conectar la autenticación real del frontend. |
+| T05 | Cruz / Valencia | Registro, JWT, roles y creación administrativa de invitaciones integrados. Faltan consultar/revocar invitaciones, eliminar cuenta y conectar el frontend. | Completar los endpoints pendientes de T05 y conectar la autenticación real del frontend. |
 | T09 | Cruz | El enmascarador está integrado, pero reconoce solo patrones definidos; los nombres requieren etiqueta y no se cubre toda PII. | Acordar alcance de RF10 y ampliar/validar casos antes de usar CV reales con LLM. |
-| T11 | Cruz | Hay esquema de comparación, no servicio ni cálculo conectado. | Implementar comparador de requisitos, brechas y puntaje según RN09. |
+| T11 | Cruz | Comparador integrado, pero solo cubre 85 % de la ponderación como resultado preliminar; falta definir/validar nivel y formación. | Acordar y probar el 15 % restante antes de exponer puntaje ATS definitivo. |
 | T14/T15/T18 | Cruz / Arévalo / Valencia | El backend y la interfaz no forman un recorrido conectado; no hay persistencia de decisiones ni exportación API en el flujo activo. | Integrar carga PDF/DOCX, SSE, decisiones por cambio y exportación DOCX/PDF. |
 | T04/T15/T18 | Arévalo / equipo | La interfaz muestra datos y resultados de ejemplo sin rotularlos como ficticios. La auditoría 001 registra este y otros hallazgos. | Revisar los números aprobados de `../anti-slop/audit-001-2026-12-01.md` antes de cambiar la UI. |
 | T10 | Centeno / Valencia | `OrchestratorService` existe, pero el pipeline usa su propia coordinación. | Acordar si se integra el servicio técnico o se ajusta el alcance de T10. |

@@ -5,7 +5,8 @@ oferta y el CV, propone cambios con trazabilidad hacia el texto original y verif
 la fidelidad de cada propuesta. El objetivo es no añadir experiencia, habilidades,
 métricas ni datos que la persona no haya proporcionado.
 
-> **Estado del repositorio:** `Valencia` integra T08 y la autenticación T05.
+> **Estado del repositorio:** `Valencia` integra T08, autenticación T05 y el
+> comparador inicial T11.
 > La conexión completa entre frontend y backend y el despliegue siguen pendientes.
 > Las sugerencias generadas por modelos requieren revisión humana.
 
@@ -76,6 +77,7 @@ garantía de anonimización; puede dejar datos personales sin detectar. El endpo
   el acceso al propietario.
 - T05 añade `POST /api/v1/auth/registro`, `POST /api/v1/auth/login` y
   `GET /api/v1/auth/me`. El registro requiere código de invitación vigente.
+  `POST /admin/invitaciones` permite a administradores crear códigos.
 
 `/api/adaptar` aplica un límite en memoria de 10 solicitudes por minuto y
 dirección IP. Requiere autenticación JWT. Si `API_ACCESS_TOKEN` está configurado,
@@ -213,7 +215,8 @@ cambios, ninguno bloqueado, con cuatro reintentos del verificador. Los informes
 nuevos registran proveedor, modelo, esquema y resultado por intento, sin guardar
 prompts ni respuestas crudas. Una prueba directa separada pidió diez palabras a
 Gemini `gemini-3.5-flash-lite` y recibió nueve; esa prueba no cuenta como repetición
-del pipeline. El puntaje ATS sigue pendiente de T11.
+del pipeline. El informe se generó antes de integrar T11 y conserva el puntaje
+ATS como `null`; el comparador actual ofrece únicamente un resultado preliminar.
 
 ## Pruebas y verificaciones
 
@@ -233,7 +236,7 @@ npm run build
 npm run lint
 ```
 
-La suite local pasó 86 pruebas en Python 3.14; `compileall`, `npm run build` y
+La suite local pasó 94 pruebas en Python 3.14; `compileall`, `npm run build` y
 `npm run lint` también terminaron correctamente. Quedaron tres advertencias de
 deprecación en dependencias. Las pruebas automáticas usan dobles simulados para
 el LLM; dos pruebas de integración recorren `/api/adaptar`, el pipeline real y
@@ -247,7 +250,8 @@ despliegue. Python 3.12 sigue siendo la versión objetivo pendiente de validar.
 - **Backend disponible:** análisis, reescritura y verificación sobre texto por
   `/api/adaptar`, eventos SSE, adaptador Gemini/Groq y enmascaramiento regex.
   T05 implementa registro/login JWT, validación de invitaciones, `/me` y control
-  de identidad/roles. El registro requiere código de invitación.
+  de identidad/roles. El registro requiere código de invitación; un administrador
+  puede crear códigos con `POST /admin/invitaciones`.
 - **Frontend en modo de demostración:** el registro e inicio de sesión generan
   sesiones locales cuando no está activada una API de autenticación. La pantalla
   de carga no extrae ni envía el archivo; el progreso y las propuestas son
@@ -263,20 +267,26 @@ despliegue. Python 3.12 sigue siendo la versión objetivo pendiente de validar.
 - **Privacidad pendiente:** el enmascaramiento regex no detecta toda PII. Aunque
   las rutas autentican y aíslan por propietario, no se debe cargar CV reales en
   producción hasta validar PostgreSQL, gestión de claves, TLS y despliegue.
-- **T05 parcialmente integrado:** registro, login, JWT y autenticación de rutas
-  están implementados. Falta crear/administrar códigos de invitación y el
-  endpoint acordado de eliminación de cuenta.
+- **T05 parcialmente integrado:** registro, login, JWT, autenticación de rutas y
+  creación de códigos de invitación por administradores están implementados.
+  Faltan consultar/revocar códigos y el endpoint acordado de eliminación de
+  cuenta.
 - **Integración pendiente:** conectar extracción/carga de CV, SSE, resultados,
   decisiones y exportación real entre interfaz y backend. La ruta SSE del backend
   se prueba junto con el pipeline usando un LLM simulado; también se verifican
   CORS desde `127.0.0.1:5173`, token, rate limit y validación de entrada. La
   interfaz todavía no consume ese endpoint. El contrato v1 no implica que esos
   endpoints existan.
+- **T11 parcialmente integrado:** `RuleComparator` compara requisitos, evidencia
+  y brechas en el pipeline. Su puntaje reparte 60 % a requisitos obligatorios y
+  25 % a deseables; el 15 % de nivel/formación sigue sin definirse. No presentar
+  este puntaje parcial como ATS definitivo.
 - **Evaluación pendiente:** se completaron las tres repeticiones de cada caso de
   T26 y se registró la procedencia de las llamadas. Gemini devolvió HTTP 429 en
-  13 intentos y Groq completó esos respaldos. T11 debe aportar un comparador ATS
-  antes de publicar puntajes. Falta la prueba de extremo a extremo del flujo
-  frontend/backend, además de PostgreSQL real, CI, Docker y despliegue.
+  13 intentos y Groq completó esos respaldos. El informe T26 mantiene el puntaje
+  ATS como `null` porque es anterior a T11; no se repitieron llamadas LLM.
+  Falta validar RN09 completa y la prueba de extremo a extremo frontend/backend,
+  además de PostgreSQL real, CI, Docker y despliegue.
 - **Auditoría de interfaz:** la revisión visual detectó ocho hallazgos sin corregir.
   Los cambios de UI esperan aprobación por número. Consulta
   [la auditoría](anti-slop/audit-001-2026-12-01.md).
@@ -286,10 +296,10 @@ revisado. No se ha desplegado el sistema en producción. No usar la experiencia
 actual como un servicio de producción ni cargar CV reales hasta validar los
 controles de autenticación, privacidad, almacenamiento y despliegue.
 
-## Ramas
 ## Comparador ATS (T11)
 
-El módulo `RuleComparator` realiza una comparación determinista entre el CV analizado y los requisitos de una oferta laboral.
+El módulo `RuleComparator` realiza una comparación determinista entre el CV
+analizado y los requisitos de una oferta laboral, y se ejecuta en el pipeline.
 
 Actualmente contempla:
 - Requisitos obligatorios: ponderación del 60 %.
@@ -299,6 +309,8 @@ Actualmente contempla:
 El comparador está integrado inicialmente en `AdaptationPipelineService` y cuenta con pruebas unitarias.
 
 **Pendiente:** definir la metodología del 15 % correspondiente a nivel y formación para completar la regla RN09. Hasta validar este criterio, el resultado no debe presentarse como un puntaje ATS definitivo sobre 100.
+
+## Ramas
 
 El trabajo de integración se realiza en `Valencia`. El repositorio remoto tiene
 una rama `main`; no existe una rama remota llamada `master`. La integración o

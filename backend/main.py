@@ -11,6 +11,7 @@ from agente_cv.api.master_cv_routes import router as master_cv_router
 from agente_cv.api.auth import router as auth_router
 from agente_cv.api.invitations import router as invitations_router
 
+
 def _parse_allowed_origins() -> list[str]:
     raw = os.getenv("ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
     origins = [origin.strip() for origin in raw.split(",") if origin.strip()]
