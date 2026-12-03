@@ -6,7 +6,7 @@
   --bg-subtle: #fafaf8;
   --ink-primary: #18181b;
   --ink-secondary: #52525b;
-  --ink-muted: #71717a;
+  --ink-muted: #686871;
   --border-light: #e4e4e7;
   --border-strong: #d4d4d8;
   --accent-forest: #1b4332;
@@ -31,6 +31,16 @@ body {
   color: var(--ink-primary);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+}
+
+.server-wait-notice {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--accent-forest);
+  background-color: var(--accent-forest-bg);
+  color: var(--ink-primary);
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .app-topbar {

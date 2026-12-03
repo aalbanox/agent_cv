@@ -332,7 +332,7 @@
 
 .upload-field textarea::placeholder,
 .upload-field input::placeholder {
-  color: #a1a1aa;
+  color: var(--ink-muted);
 }
 
 .upload-field textarea:hover,

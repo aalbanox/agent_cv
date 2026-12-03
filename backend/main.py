@@ -29,6 +29,7 @@ app.add_middleware(
     allow_credentials="*" not in allowed_origins,
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-API-Access-Token"],
+    expose_headers=["Content-Disposition"],
 )
 
 app.include_router(router)

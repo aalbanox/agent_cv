@@ -5,12 +5,11 @@ oferta y el CV, propone cambios con trazabilidad hacia el texto original y verif
 la fidelidad de cada propuesta. El objetivo es no añadir experiencia, habilidades,
 métricas ni datos que la persona no haya proporcionado.
 
-> **Estado del repositorio:** `Valencia` integra T05, T08 y el flujo backend
-> persistido de T14 (carga, SSE, decisiones y exportación). El frontend consume
-> ese contrato y su recorrido se validó en navegador con respuestas simuladas.
-> T11 sigue siendo preliminar hasta validar RN09; la ejecución conjunta con el
-> backend real, PostgreSQL y el despliegue siguen pendientes. Las sugerencias
-> requieren revisión humana.
+> **Estado del repositorio:** el flujo de autenticación, carga, progreso en vivo,
+> decisiones y exportación se probó en Edge con FastAPI, SQLite y un CV sintético
+> procesado por la IA. La puntuación de T11 sigue siendo preliminar hasta validar
+> RN09. PostgreSQL y el despliegue siguen pendientes de validación. Las
+> sugerencias requieren revisión humana.
 
 ## Estructura
 
@@ -95,9 +94,8 @@ instancias del servicio.
 
 `/api/adaptar` permanece como compatibilidad sin persistencia. El flujo v1
 persistido está cubierto con pruebas de API sobre SQLite y un pipeline simulado.
-El recorrido frontend se probó en navegador con respuestas simuladas, pero aún
-no se ha ejecutado contra el backend real ni validado con PostgreSQL o proveedores
-reales. El contrato está en `backend/CONTRATO_API_V1.md`.
+El recorrido del frontend también se probó contra FastAPI y un proveedor real
+con SQLite. El contrato está en `backend/CONTRATO_API_V1.md`.
 
 ### Datos y documentos
 
@@ -222,6 +220,20 @@ npm run dev
 La aplicación de desarrollo de Vite queda disponible normalmente en
 `http://localhost:5173`.
 
+Para servir una compilación del frontend, define `VITE_API_URL` con la URL base
+de FastAPI antes de ejecutar `npm run build`. Incluye el origen del frontend
+en `ALLOWED_ORIGINS` del backend si se sirven desde direcciones distintas.
+Por ejemplo, en PowerShell para una vista previa local:
+
+```powershell
+$env:VITE_API_URL = 'http://127.0.0.1:8000'
+npm run build
+npm run preview -- --host 127.0.0.1
+```
+
+Para ese ejemplo, incluye `http://127.0.0.1:4173` en `ALLOWED_ORIGINS`
+y reinicia FastAPI.
+
 ### Evaluación manual del LLM
 
 `backend/evaluacion_llm.py` usa dos casos sintéticos. Por defecto ejecuta tres
@@ -305,10 +317,9 @@ estabilidad general, PostgreSQL ni despliegue. Python 3.12 sigue pendiente.
   creación/listado/revocación de invitaciones y eliminación de cuenta están
   implementados y cubiertos localmente.
 - **T14 backend integrado localmente:** archivo, SSE, persistencia, decisiones y
-  exportación están probados con SQLite y un pipeline simulado. La interfaz
-  consume el contrato y pasó el recorrido con mocks; falta validar el flujo
-  conjunto contra el backend local, PostgreSQL y proveedores reales. CORS permite
-  `PATCH`.
+  exportación están probados con SQLite. El frontend recorrió esas rutas en Edge
+  con el backend local y un proveedor real. Queda por validar el recorrido en
+  PostgreSQL y en el entorno desplegado.
 - **T11 integrado, pendiente de validación:** `RuleComparator` compara requisitos,
   evidencia y brechas en el pipeline. Pondera 60 % requisitos obligatorios,
   25 % deseables, 7.5 % nivel/experiencia y 7.5 % formación; redistribuye los
