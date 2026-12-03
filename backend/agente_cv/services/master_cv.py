@@ -29,10 +29,17 @@ class MasterCVService:
             raise RuntimeError('Mapa de enmascarado inválido.')
         if self.masker.restore(masked.texto_enmascarado, masked.mapa) != parsed.texto:
             raise RuntimeError('El enmascarado no es reversible.')
-        return self.repo.add(CV(nombre_archivo=parsed.nombre_archivo, archivo=archivo,
-                                texto_enmascarado=masked.texto_enmascarado,
-                                secciones_detectadas=list(parsed.secciones_detectadas),
-                                mapa_enmascarado_cifrado=self.cipher.encrypt(json.dumps(masked.mapa, ensure_ascii=False).encode('utf-8'))))
+        return self.repo.add(
+            CV(
+                nombre_archivo=parsed.nombre_archivo,
+                archivo=self.cipher.encrypt(archivo),
+                texto_enmascarado=masked.texto_enmascarado,
+                secciones_detectadas=list(parsed.secciones_detectadas),
+                mapa_enmascarado_cifrado=self.cipher.encrypt(
+                    json.dumps(masked.mapa, ensure_ascii=False).encode("utf-8")
+                ),
+            )
+        )
 
     def list(self) -> list[CV]:
         return self.repo.list(CV)

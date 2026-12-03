@@ -1,11 +1,14 @@
 from io import BytesIO
 from pathlib import Path
+from datetime import datetime, timezone
+from uuid import uuid4
 import pytest
 from alembic.config import Config
 from alembic import command
 from cryptography.fernet import Fernet
 from docx import Document
 from fastapi.testclient import TestClient
+from sqlalchemy import MetaData, Table
 from agente_cv.adapters.repository import SQLRepository
 from agente_cv.adapters.parser import MAX_BYTES, DocumentParser
 from agente_cv.adapters.exporter import DocumentExporter
@@ -74,7 +77,9 @@ def test_upload_and_masked_analysis(setup):
     assert set(info) == {'cv_id', 'nombre_archivo', 'secciones_detectadas', 'fecha'}
     with factory() as s:
         repo = SQLRepository(s, ids[0]); cv = repo.get(CV, info['cv_id'])
-        assert cv.archivo == data and 'persona@example.test' not in cv.texto_enmascarado
+        assert Fernet(key).decrypt(cv.archivo) == data
+        assert b'persona@example.test' not in cv.archivo
+        assert 'persona@example.test' not in cv.texto_enmascarado
         assert b'persona@example.test' not in cv.mapa_enmascarado_cifrado
         service = MasterCVService(repo, DocumentParser(), FakeMasker(), Fernet(key))
         assert '[EMAIL]' in service.analysis_input(cv.id).texto_enmascarado
@@ -119,11 +124,16 @@ def test_auth_fail_closed(setup):
     assert client.get('/api/v1/cvs').status_code == 401
 
 
-def test_masker_fail_closed(setup):
-    client, *_ = setup
+def test_real_masker_is_used_when_no_override_is_configured(setup):
+    client, factory, _, ids, _ = setup
     app.dependency_overrides.pop(routes.get_masker)
-    assert upload(client).status_code == 503
-    assert client.get('/api/v1/cvs').json() == []
+    response = upload(client)
+    assert response.status_code == 201
+    with factory() as session:
+        cv = SQLRepository(session, ids[0]).get(CV, response.json()['cv_id'])
+        assert cv is not None
+        assert 'persona@example.test' not in cv.texto_enmascarado
+        assert '[EMAIL_1]' in cv.texto_enmascarado
 
 
 def test_key_missing(setup, monkeypatch):
@@ -138,3 +148,69 @@ def test_legacy_no_analysis(setup):
     with factory.begin() as s:
         repo = SQLRepository(s, ids[0]); cv = repo.add(CV(nombre_archivo='old.pdf', archivo=b'x',texto_enmascarado='sin verificar'))
         with pytest.raises(ValueError): MasterCVService(repo, DocumentParser()).analysis_input(cv.id)
+
+
+def test_migration_encrypts_existing_original_files(tmp_path, monkeypatch):
+    url = 'sqlite:///' + str(tmp_path / 'legacy.db')
+    monkeypatch.setenv('DATABASE_URL', url)
+    monkeypatch.setenv('CV_MASK_KEY', '')
+    config = Config(str(Path(__file__).resolve().parents[1] / 'alembic.ini'))
+    command.upgrade(config, '0001')
+
+    user_id, cv_id = str(uuid4()), str(uuid4())
+    original = b'legacy original CV'
+    created = datetime.now(timezone.utc)
+    engine = make_engine(url)
+    with engine.begin() as connection:
+        metadata = MetaData()
+        users = Table('usuarios', metadata, autoload_with=connection)
+        cvs = Table('cvs', metadata, autoload_with=connection)
+        connection.execute(
+            users.insert().values(
+                id=user_id,
+                correo='legacy@example.test',
+                hash_contrasena='test-hash',
+                rol='postulante',
+                fecha_creacion=created,
+            )
+        )
+        connection.execute(
+            cvs.insert().values(
+                id=cv_id,
+                usuario_id=user_id,
+                fecha=created,
+                nombre_archivo='legacy.pdf',
+                archivo=original,
+                texto_enmascarado='[EMAIL_1]',
+                secciones_detectadas=[],
+            )
+        )
+    engine.dispose()
+
+    with pytest.raises(RuntimeError, match='CV_MASK_KEY'):
+        command.upgrade(config, 'head')
+
+    engine = make_engine(url)
+    with engine.connect() as connection:
+        cvs = Table('cvs', MetaData(), autoload_with=connection)
+        row = connection.execute(
+            cvs.select().where(cvs.c.id == cv_id)
+        ).one()
+        assert row.archivo == original
+        assert 'mapa_enmascarado_cifrado' not in cvs.c
+    engine.dispose()
+
+    key = Fernet.generate_key()
+    monkeypatch.setenv('CV_MASK_KEY', key.decode('ascii'))
+    command.upgrade(config, 'head')
+
+    engine = make_engine(url)
+    with engine.connect() as connection:
+        cvs = Table('cvs', MetaData(), autoload_with=connection)
+        row = connection.execute(
+            cvs.select().where(cvs.c.id == cv_id)
+        ).one()
+    engine.dispose()
+
+    assert Fernet(key).decrypt(row.archivo) == original
+    assert row.mapa_enmascarado_cifrado is None

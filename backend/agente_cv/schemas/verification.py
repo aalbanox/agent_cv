@@ -1,9 +1,9 @@
-from typing import Literal
+from typing import Annotated, Literal
 from pydantic import BaseModel, Field, field_validator
 from agente_cv.schemas.analysis import CVAnalizado
 from agente_cv.schemas.rewriting import CambioPropuesto, ModoRigor, RespuestaAclaratoria
 
-NivelFidelidad = Literal[0, 1, 2, 3]
+NivelFidelidad = Annotated[int, Field(ge=0, le=3)]
 EstadoCambioVerificado = Literal["propuesto", "bloqueado"]
 MAX_REINTENTOS_VERIFICADOR = 2
 
@@ -34,7 +34,7 @@ class CambioVerificado(BaseModel):
     texto_propuesto: str = Field(..., min_length=1)
     fuente: str = Field(..., min_length=1)
     motivo: str = ""
-    nivel_fidelidad: int = Field(..., ge=0, le=3)
+    nivel_fidelidad: NivelFidelidad
     reintentos: int = Field(default=0, ge=0, le=MAX_REINTENTOS_VERIFICADOR)
     estado: EstadoCambioVerificado
     razon_verificacion: str = ""

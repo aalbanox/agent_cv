@@ -12,10 +12,12 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
 from agente_cv.adapters.llm_adapter import LLMAdapter
+from agente_cv.adapters.masker import RegexMasker
 from agente_cv.ports.llm import LLMPort
 from agente_cv.schemas.analysis import IdiomaDocumento
 from agente_cv.schemas.rewriting import ModoRigor
 from agente_cv.services.pipeline import AdaptationPipelineService
+from agente_cv.core.auth import get_current_user
 
 logger = logging.getLogger(__name__)
 
@@ -59,22 +61,27 @@ def get_llm() -> LLMPort:
 
 
 def get_pipeline(llm: LLMPort = Depends(get_llm)) -> AdaptationPipelineService:
-    return AdaptationPipelineService(llm)
+    masker = RegexMasker()
+    return AdaptationPipelineService(llm, masker)
 
 
 def verify_access_and_rate_limit(
     request: Request,
-    authorization: str | None = Header(default=None),
+    access_token: str | None = Header(
+        default=None,
+        alias="X-API-Access-Token",
+    ),
 ) -> None:
     expected_token = os.getenv("API_ACCESS_TOKEN", "").strip()
+
     if expected_token:
-        if not authorization or not authorization.startswith("Bearer "):
+        if not access_token:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Se requiere token Bearer válido.",
+                detail="Se requiere token de acceso válido.",
             )
-        provided = authorization.removeprefix("Bearer ").strip()
-        if not hmac.compare_digest(provided, expected_token):
+
+        if not hmac.compare_digest(access_token.strip(), expected_token):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Token de acceso inválido.",
@@ -112,6 +119,7 @@ def _sse_event(payload: dict) -> str:
 async def adaptar_cv(
     peticion: PeticionAdaptacion,
     _: None = Depends(verify_access_and_rate_limit),
+    usuario=Depends(get_current_user),
     pipeline: AdaptationPipelineService = Depends(get_pipeline),
 ) -> StreamingResponse:
     """Endpoint SSE (T17) que ejecuta análisis, reescritura y verificación."""

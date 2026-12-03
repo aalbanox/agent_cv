@@ -32,8 +32,13 @@ export default function Registro() {
       return;
     }
 
-    if (password.length < 6) {
-      setError('La contraseña debe tener al menos 6 caracteres.');
+    if (password.length < 8) {
+      setError('La contraseña debe tener al menos 8 caracteres.');
+      return;
+    }
+
+    if (!cleanCodigo) {
+      setError('Introduce tu código de invitación.');
       return;
     }
 
@@ -120,9 +125,9 @@ export default function Registro() {
                   id="registro-password"
                   name="password"
                   type={showPassword ? 'text' : 'password'}
-                  placeholder="Mínimo 6 caracteres"
+                  placeholder="Mínimo 8 caracteres"
                   autoComplete="new-password"
-                  minLength={6}
+                  minLength={8}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={isLoading}
@@ -150,7 +155,7 @@ export default function Registro() {
             </div>
 
             <div className="login-field">
-              <label htmlFor="registro-codigo">Código de invitación (opcional)</label>
+              <label htmlFor="registro-codigo">Código de invitación</label>
               <input
                 id="registro-codigo"
                 name="codigoInvitacion"
@@ -159,6 +164,7 @@ export default function Registro() {
                 value={codigoInvitacion}
                 onChange={(e) => setCodigoInvitacion(e.target.value)}
                 disabled={isLoading}
+                required
               />
             </div>
 

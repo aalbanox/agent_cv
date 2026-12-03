@@ -1,4 +1,5 @@
-"""CU02 / T08. Cruz debe conectar las dos dependencias de seguridad."""
+"""Rutas T08 del perfil maestro protegidas por autenticación JWT."""
+import logging
 import os
 from datetime import datetime
 from functools import lru_cache
@@ -6,15 +7,19 @@ from collections.abc import Generator
 from cryptography.fernet import Fernet
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 from pydantic import BaseModel
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+from agente_cv.adapters.masker import RegexMasker
 from agente_cv.adapters.parser import DocumentParser, InvalidCV, MAX_BYTES
 from agente_cv.adapters.repository import SQLRepository
+from agente_cv.core.auth import get_current_user
 from agente_cv.db.models import Usuario
 from agente_cv.db.session import database_url, make_engine, session_factory
 from agente_cv.ports.masker import MaskerPort
 from agente_cv.services.master_cv import MasterCVService
 
 router = APIRouter(prefix='/api/v1/cvs', tags=['Perfil maestro'])
+logger = logging.getLogger(__name__)
 
 
 class PerfilCV(BaseModel):
@@ -24,14 +29,12 @@ class PerfilCV(BaseModel):
     fecha: datetime
 
 
-def current_user_id() -> str:
-    """Punto de integración T05; nunca confiar en un header de identidad del cliente."""
-    raise HTTPException(401, 'Se requiere una sesión autenticada.')
+def current_user_id(usuario: Usuario = Depends(get_current_user)) -> str:
+    return usuario.id
 
 
 def get_masker() -> MaskerPort:
-    """Punto de integración T09. Fallar cerrado, sin devolver el texto original."""
-    raise HTTPException(503, 'Enmascarador no disponible.')
+    return RegexMasker()
 
 
 def get_cipher() -> Fernet:
@@ -81,8 +84,8 @@ def upload_cv(archivo: UploadFile = File(...), repo: SQLRepository = Depends(get
         raise HTTPException(400, str(exc)) from None
     except HTTPException:
         raise
-    except Exception:
-        # No propagar mensajes del enmascarador/BD: pueden incluir PII.
+    except (RuntimeError, TypeError, ValueError, SQLAlchemyError) as exc:
+        logger.error('No se pudo proteger o guardar el perfil: %s', type(exc).__name__)
         repo.session.rollback()
         raise HTTPException(503, 'No se pudo proteger o guardar el perfil.') from None
     finally:

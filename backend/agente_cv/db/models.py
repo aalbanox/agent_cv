@@ -19,6 +19,7 @@ class FechaMixin:
 
 class Usuario(IdMixin, Base):
     __tablename__ = 'usuarios'
+    nombre: Mapped[str] = mapped_column(String(255), default='', server_default='')
     correo: Mapped[str] = mapped_column(String(320), unique=True)
     hash_contrasena: Mapped[str] = mapped_column(String(512))
     rol: Mapped[str] = mapped_column(String(20), default='postulante')

@@ -1,0 +1,689 @@
+{
+  "version": 2,
+  "generado_en_utc": "2026-12-02T02:59:38.169109+00:00",
+  "repeticiones_por_caso": 3,
+  "datos": "Casos sintéticos. No se guardan CV ni respuestas crudas; se registra proveedor, modelo, esquema y resultado por llamada.",
+  "puntaje_ats": null,
+  "puntaje_pendiente": "T11: el comparador aún no está implementado.",
+  "casos": [
+    {
+      "caso": "qa-manual",
+      "rigor": "moderado",
+      "ejecuciones": [
+        {
+          "repeticion": 1,
+          "estado": "completado",
+          "duracion_segundos": 4.828,
+          "cambios_propuestos": 0,
+          "cambios_bloqueados": 0,
+          "reintentos": 0,
+          "niveles_fidelidad": {
+            "0": 0,
+            "1": 0,
+            "2": 0,
+            "3": 0
+          },
+          "llamadas_llm": [
+            {
+              "id": "f25d63b0a98d42739b5d70551626316b",
+              "esquema": "OfertaAnalizada",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "013a436723f6412da9689fe594b2a0be",
+              "esquema": "CVAnalizado",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "34c01dbd370849a9b6b71d4b13075935",
+              "esquema": "ReescrituraSeccionOutput",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "191a3f9c19ba43849a3ce1882f6d7e70",
+              "esquema": "ReescrituraSeccionOutput",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "success"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "repeticion": 2,
+          "estado": "completado",
+          "duracion_segundos": 5.891,
+          "cambios_propuestos": 2,
+          "cambios_bloqueados": 0,
+          "reintentos": 0,
+          "niveles_fidelidad": {
+            "0": 1,
+            "1": 1,
+            "2": 0,
+            "3": 0
+          },
+          "llamadas_llm": [
+            {
+              "id": "a1b1374ca5564083be0aab65bd54a14e",
+              "esquema": "OfertaAnalizada",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "e9683fa352844d12ba3ae3dfe1b2279b",
+              "esquema": "CVAnalizado",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "d3d12c7954f7437c9703a8d11d9213d2",
+              "esquema": "ReescrituraSeccionOutput",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "b614d0bd8c1a42b3abfa58c010d8249d",
+              "esquema": "ReescrituraSeccionOutput",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "49f8b83effd9416ab41e373159df0711",
+              "esquema": "EvaluacionFidelidadLLM",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "8e3d73fa9b8547b59065e71161137fad",
+              "esquema": "EvaluacionFidelidadLLM",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "success"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "repeticion": 3,
+          "estado": "completado",
+          "duracion_segundos": 4.554,
+          "cambios_propuestos": 1,
+          "cambios_bloqueados": 0,
+          "reintentos": 0,
+          "niveles_fidelidad": {
+            "0": 0,
+            "1": 1,
+            "2": 0,
+            "3": 0
+          },
+          "llamadas_llm": [
+            {
+              "id": "6de6dbcf735f4aefa0e4e17e417bbef0",
+              "esquema": "OfertaAnalizada",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "d202edabdb1141d3a444541da8f76b13",
+              "esquema": "CVAnalizado",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "15ffe9fdc6fa49c2b9d39c3ebf31226f",
+              "esquema": "ReescrituraSeccionOutput",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "d5ad4ba6364d4946a53ade496aa05e54",
+              "esquema": "ReescrituraSeccionOutput",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "08bbbfe5ac694330874e6593f538fb72",
+              "esquema": "EvaluacionFidelidadLLM",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "success"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caso": "api-python-estricto",
+      "rigor": "estricto",
+      "ejecuciones": [
+        {
+          "repeticion": 1,
+          "estado": "completado",
+          "duracion_segundos": 8.077,
+          "cambios_propuestos": 1,
+          "cambios_bloqueados": 0,
+          "reintentos": 1,
+          "niveles_fidelidad": {
+            "0": 1,
+            "1": 0,
+            "2": 0,
+            "3": 0
+          },
+          "llamadas_llm": [
+            {
+              "id": "07c58fa0520d4dfa97699b4bd61536e0",
+              "esquema": "CVAnalizado",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "b4976796dde34be7a0e65ac3e2824716",
+              "esquema": "OfertaAnalizada",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "252b74a3e2a64468a3d48750b8bf14a9",
+              "esquema": "ReescrituraSeccionOutput",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "error",
+                  "tipo_error": "ClientError"
+                },
+                {
+                  "numero": 2,
+                  "proveedor": "groq",
+                  "modelo": "openai/gpt-oss-120b",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "99b4eaf9e2d84e4a8c175e62e18a9289",
+              "esquema": "ReescrituraSeccionOutput",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "3be0ebd08e8e456abc8d9442130be197",
+              "esquema": "EvaluacionFidelidadLLM",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "error",
+                  "tipo_error": "ClientError"
+                },
+                {
+                  "numero": 2,
+                  "proveedor": "groq",
+                  "modelo": "openai/gpt-oss-120b",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "c7c6ef0ed5c7427fb2d32e7c4a77b0dd",
+              "esquema": "_CorreccionPropuesta",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "542c91c90322467d9a58647d573690e0",
+              "esquema": "EvaluacionFidelidadLLM",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "error",
+                  "tipo_error": "ClientError"
+                },
+                {
+                  "numero": 2,
+                  "proveedor": "groq",
+                  "modelo": "openai/gpt-oss-120b",
+                  "estado": "success"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "repeticion": 2,
+          "estado": "completado",
+          "duracion_segundos": 49.916,
+          "cambios_propuestos": 3,
+          "cambios_bloqueados": 0,
+          "reintentos": 3,
+          "niveles_fidelidad": {
+            "0": 3,
+            "1": 0,
+            "2": 0,
+            "3": 0
+          },
+          "llamadas_llm": [
+            {
+              "id": "6f78627a69b949eea7b9f2fc88e34b6c",
+              "esquema": "CVAnalizado",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "error",
+                  "tipo_error": "ClientError"
+                },
+                {
+                  "numero": 2,
+                  "proveedor": "groq",
+                  "modelo": "openai/gpt-oss-120b",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "7e9a326963e246bbae4c6ff3af7a4f2f",
+              "esquema": "OfertaAnalizada",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "25189e66af5d483681e5be27bbd165e5",
+              "esquema": "ReescrituraSeccionOutput",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "error",
+                  "tipo_error": "ClientError"
+                },
+                {
+                  "numero": 2,
+                  "proveedor": "groq",
+                  "modelo": "openai/gpt-oss-120b",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "212e9a73412d4e6eb681a54c48143cda",
+              "esquema": "ReescrituraSeccionOutput",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "error",
+                  "tipo_error": "ClientError"
+                },
+                {
+                  "numero": 2,
+                  "proveedor": "groq",
+                  "modelo": "openai/gpt-oss-120b",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "28ef4cd4eef44ebca76b3f4b0d2acffc",
+              "esquema": "EvaluacionFidelidadLLM",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "c6311a0298124b50a09a5acc535b95fc",
+              "esquema": "_CorreccionPropuesta",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "error",
+                  "tipo_error": "ClientError"
+                },
+                {
+                  "numero": 2,
+                  "proveedor": "groq",
+                  "modelo": "openai/gpt-oss-120b",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "6c2af5e3a4364b22a06026b373122999",
+              "esquema": "EvaluacionFidelidadLLM",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "error",
+                  "tipo_error": "ClientError"
+                },
+                {
+                  "numero": 2,
+                  "proveedor": "groq",
+                  "modelo": "openai/gpt-oss-120b",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "c670fbe22e79475d8ac180c863c8a7f3",
+              "esquema": "EvaluacionFidelidadLLM",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "error",
+                  "tipo_error": "ClientError"
+                },
+                {
+                  "numero": 2,
+                  "proveedor": "groq",
+                  "modelo": "openai/gpt-oss-120b",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "3d46cdd63f404879b98126d9d4b5fa76",
+              "esquema": "_CorreccionPropuesta",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "error",
+                  "tipo_error": "ClientError"
+                },
+                {
+                  "numero": 2,
+                  "proveedor": "groq",
+                  "modelo": "openai/gpt-oss-120b",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "b9406ff194c541608d7decabffe44028",
+              "esquema": "EvaluacionFidelidadLLM",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "error",
+                  "tipo_error": "ClientError"
+                },
+                {
+                  "numero": 2,
+                  "proveedor": "groq",
+                  "modelo": "openai/gpt-oss-120b",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "0fbe556ecc1d408fb67c112933c60594",
+              "esquema": "EvaluacionFidelidadLLM",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "error",
+                  "tipo_error": "ClientError"
+                },
+                {
+                  "numero": 2,
+                  "proveedor": "groq",
+                  "modelo": "openai/gpt-oss-120b",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "17b9178a27554c01bcbce38a0e801628",
+              "esquema": "_CorreccionPropuesta",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "error",
+                  "tipo_error": "ClientError"
+                },
+                {
+                  "numero": 2,
+                  "proveedor": "groq",
+                  "modelo": "openai/gpt-oss-120b",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "582fdb963da14a819967c3bea41e2be8",
+              "esquema": "EvaluacionFidelidadLLM",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "success"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "repeticion": 3,
+          "estado": "completado",
+          "duracion_segundos": 5.455,
+          "cambios_propuestos": 1,
+          "cambios_bloqueados": 0,
+          "reintentos": 0,
+          "niveles_fidelidad": {
+            "0": 1,
+            "1": 0,
+            "2": 0,
+            "3": 0
+          },
+          "llamadas_llm": [
+            {
+              "id": "9ae2d722f8fe4379bfb1511b35394877",
+              "esquema": "OfertaAnalizada",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "5d67efde3cba44e9921554364f0dc450",
+              "esquema": "CVAnalizado",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "de74a9e496ec4f4684a7f7fd3d49bda3",
+              "esquema": "ReescrituraSeccionOutput",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "1c3d0d71dbbc4ea8962d0113abb2a301",
+              "esquema": "ReescrituraSeccionOutput",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "success"
+                }
+              ]
+            },
+            {
+              "id": "d7a54d1e96844dc081527e5a917d85e1",
+              "esquema": "EvaluacionFidelidadLLM",
+              "intentos": [
+                {
+                  "numero": 1,
+                  "proveedor": "gemini",
+                  "modelo": "gemini-3.5-flash-lite",
+                  "estado": "success"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -11,7 +11,6 @@ node_modules
 dist
 dist-ssr
 *.local
-/Cronograma/
 
 # Editor directories and files
 .vscode/*
@@ -23,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+# Entorno local (NUNCA subir a GitHub)
+.env
+*.env
+backend/.env

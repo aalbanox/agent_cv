@@ -2,6 +2,8 @@ import sys
 import unittest
 from pathlib import Path
 
+from google.genai import types as gemini_types
+
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
@@ -50,6 +52,16 @@ class FakeLLM(LLMPort):
 
 
 class TestContratosT02(unittest.TestCase):
+    def test_esquema_de_fidelidad_usa_rango_compatible_con_gemini(self):
+        esquema = EvaluacionFidelidadLLM.model_json_schema()
+        nivel = esquema["properties"]["nivel_fidelidad"]
+
+        self.assertEqual(nivel["type"], "integer")
+        self.assertEqual(nivel["minimum"], 0)
+        self.assertEqual(nivel["maximum"], 3)
+        self.assertNotIn("enum", nivel)
+        gemini_types.Schema.model_validate(esquema)
+
     def test_puertos_y_esquemas_validan_reglas(self):
         masked = MaskedText(texto_enmascarado="[NOMBRE]", mapa={"[NOMBRE]": "Ana"})
         self.assertEqual(masked.texto_enmascarado, "[NOMBRE]")

@@ -13,3 +13,5 @@ groq>=0.15,<1
 
 cryptography>=44,<49
 python-multipart>=0.0.20,<1
+pwdlib[argon2]>=0.2,<1
+PyJWT>=2.8,<3
