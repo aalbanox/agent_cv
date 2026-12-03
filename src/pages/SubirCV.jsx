@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { iniciarOptimizacionCV } from '../services/cvService';
+import { validarSolicitudAdaptacion } from '../services/cvService';
+import { cerrarSesion } from '../services/authService';
+import { safeGetStoredUser } from '../utils/storage';
 import './SubirCV.css';
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -8,16 +10,15 @@ const MAX_FILE_SIZE = 5 * 1024 * 1024;
 export default function SubirCV() {
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
-  const usuario = JSON.parse(localStorage.getItem('usuario') || '{}');
+  const usuario = safeGetStoredUser();
   const [archivoCV, setArchivoCV] = useState(null);
   const [ofertaTexto, setOfertaTexto] = useState('');
-  const [ofertaUrl, setOfertaUrl] = useState('');
   const [isDragging, setIsDragging] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
 
   const handleLogout = () => {
-    localStorage.clear();
+    cerrarSesion();
     navigate('/login', { replace: true });
   };
 
@@ -53,11 +54,13 @@ export default function SubirCV() {
     setIsLoading(true);
 
     try {
-      const trabajo = await iniciarOptimizacionCV(archivoCV, ofertaTexto, ofertaUrl);
-      sessionStorage.setItem('trabajoActual', JSON.stringify(trabajo));
-      navigate('/progreso');
+      const solicitud = validarSolicitudAdaptacion(archivoCV, ofertaTexto);
+      sessionStorage.removeItem('adaptacionActualId');
+      sessionStorage.removeItem('trabajoActual');
+      sessionStorage.removeItem('resultadoOptimizacion');
+      navigate('/progreso', { state: solicitud });
     } catch (err) {
-      setError(err?.message || 'No se pudo iniciar la optimización. Inténtalo de nuevo.');
+      setError(err?.message || 'No se pudo iniciar la adaptación. Inténtalo de nuevo.');
     } finally {
       setIsLoading(false);
     }
@@ -178,7 +181,7 @@ export default function SubirCV() {
               <span className="upload-step">02</span>
               <div>
                 <h2 id="upload-job-title">La oferta laboral</h2>
-                <p>Pega la descripción o comparte el enlace de la vacante.</p>
+                <p>Pega el texto de la oferta. No se extrae contenido desde enlaces.</p>
               </div>
             </div>
 
@@ -189,19 +192,9 @@ export default function SubirCV() {
                 name="ofertaTexto"
                 placeholder="Pega aquí las responsabilidades, requisitos y habilidades buscadas..."
                 value={ofertaTexto}
+                maxLength={100000}
+                required
                 onChange={(event) => setOfertaTexto(event.target.value)}
-              />
-            </div>
-
-            <div className="upload-field">
-              <label htmlFor="job-url">Enlace de la vacante <span>(opcional)</span></label>
-              <input
-                id="job-url"
-                name="ofertaUrl"
-                type="url"
-                placeholder="https://empresa.com/vacante"
-                value={ofertaUrl}
-                onChange={(event) => setOfertaUrl(event.target.value)}
               />
             </div>
           </section>

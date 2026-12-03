@@ -204,30 +204,25 @@ export default function Registro() {
           <article className="login-sample-card">
             <div className="sample-card-header">
               <div>
-                <p className="sample-name">Laura Méndez</p>
-                <p className="sample-role">Analista de Datos · Perfil Senior</p>
+                <p className="sample-name">Revisión de cambios</p>
+                <p className="sample-role">Cada propuesta conserva su texto original y su motivo.</p>
               </div>
-              <span className="sample-badge">ATS 94 / 100</span>
             </div>
 
             <div className="sample-section">
-              <span className="sample-label">Texto original</span>
-              <p className="sample-old">
-                Responsable de crear reportes semanales y revisar métricas de ventas.
-              </p>
+              <span className="sample-label">Revisión</span>
+              <p className="sample-new">Compara cada propuesta con el texto extraído de tu CV.</p>
             </div>
 
             <div className="sample-section sample-section--refined">
-              <span className="sample-label sample-label--accent">Versión optimizada</span>
-              <p className="sample-new">
-                Automaticé tableros de seguimiento comercial en SQL y Power BI, reduciendo el tiempo de reporte en <strong>6 horas semanales</strong>.
-              </p>
+              <span className="sample-label sample-label--accent">Tu decisión</span>
+              <p className="sample-new">Aprueba o rechaza cada cambio antes de descargar el CV.</p>
             </div>
           </article>
 
           <ul className="login-aside-notes">
-            <li>Control de versiones por vacante</li>
-            <li>Formato limpio legible por sistemas ATS</li>
+            <li>Revisión individual de cada cambio</li>
+            <li>Descarga en PDF o DOCX</li>
           </ul>
         </div>
       </aside>

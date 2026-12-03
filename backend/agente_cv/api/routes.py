@@ -65,6 +65,11 @@ def get_pipeline(llm: LLMPort = Depends(get_llm)) -> AdaptationPipelineService:
     return AdaptationPipelineService(llm, masker)
 
 
+def verify_rate_limit(request: Request) -> None:
+    client_ip = request.client.host if request.client else "unknown"
+    rate_limiter.check(client_ip)
+
+
 def verify_access_and_rate_limit(
     request: Request,
     access_token: str | None = Header(
@@ -87,8 +92,7 @@ def verify_access_and_rate_limit(
                 detail="Token de acceso inválido.",
             )
 
-    client_ip = request.client.host if request.client else "unknown"
-    rate_limiter.check(client_ip)
+    verify_rate_limit(request)
 
 
 class PeticionAdaptacion(BaseModel):

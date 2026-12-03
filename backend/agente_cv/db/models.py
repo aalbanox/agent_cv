@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 from sqlalchemy import (String, Text, Integer, Boolean, DateTime, ForeignKey, ForeignKeyConstraint,
-                        UniqueConstraint, CheckConstraint, LargeBinary, JSON, Index)
+                        UniqueConstraint, CheckConstraint, LargeBinary, JSON, Index, false)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 class Base(DeclarativeBase):
@@ -33,6 +33,7 @@ class CodigoInvitacion(Base):
     usos_maximos: Mapped[int]
     usos_hechos: Mapped[int] = mapped_column(default=0)
     vencimiento: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revocada: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     __table_args__ = (CheckConstraint('usos_maximos > 0 AND usos_hechos >= 0 AND usos_hechos <= usos_maximos', name='ck_codigo_usos'),)
 
 class OwnerMixin:
@@ -65,6 +66,7 @@ class Adaptacion(IdMixin, OwnerMixin, FechaMixin, Base):
     puntaje_final: Mapped[int | None]
     trace_id: Mapped[str] = mapped_column(String(64), unique=True, default=lambda: str(uuid4()))
     opciones: Mapped[dict] = mapped_column(JSON, default=dict)
+    resultado_json: Mapped[dict | None] = mapped_column(JSON)
     __table_args__ = (
         ForeignKeyConstraint(['cv_id','usuario_id'], ['cvs.id','cvs.usuario_id'], ondelete='CASCADE', name='fk_adaptacion_cv_owner'),
         ForeignKeyConstraint(['oferta_id','usuario_id'], ['ofertas.id','ofertas.usuario_id'], ondelete='CASCADE', name='fk_adaptacion_oferta_owner'),
@@ -80,13 +82,20 @@ class Requisito(IdMixin, AdaptacionMixin, Base):
     __tablename__ = 'requisitos'
     tipo: Mapped[str] = mapped_column(String(20))
     termino: Mapped[str] = mapped_column(Text)
-    cumple: Mapped[bool] = mapped_column(Boolean, default=False)
-    __table_args__ = (CheckConstraint("tipo IN ('obligatorio','deseable')", name='ck_requisito_tipo'),)
+    cumple: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    dimension: Mapped[str] = mapped_column(String(30), default='requisito', server_default='requisito')
+    puntaje: Mapped[int | None] = mapped_column(Integer)
+    evidencia_cv: Mapped[str | None] = mapped_column(Text)
+    __table_args__ = (
+        CheckConstraint("tipo IN ('obligatorio','deseable')", name='ck_requisito_tipo'),
+        CheckConstraint('puntaje BETWEEN 0 AND 100', name='ck_requisito_puntaje'),
+    )
 
 class Brecha(IdMixin, AdaptacionMixin, Base):
     __tablename__ = 'brechas'
     requisito_faltante: Mapped[str] = mapped_column(Text)
     seccion_sugerida: Mapped[str] = mapped_column(String(255))
+    prioridad: Mapped[str] = mapped_column(String(10), default='media', server_default='media')
 
 class Cambio(IdMixin, AdaptacionMixin, Base):
     __tablename__ = 'cambios'
@@ -94,9 +103,11 @@ class Cambio(IdMixin, AdaptacionMixin, Base):
     texto_original: Mapped[str] = mapped_column(Text)
     texto_propuesto: Mapped[str] = mapped_column(Text)
     fuente: Mapped[str] = mapped_column(Text)
+    motivo: Mapped[str] = mapped_column(Text, default='', server_default='')
     nivel_fidelidad: Mapped[int]
     reintentos: Mapped[int] = mapped_column(default=0)
     estado: Mapped[str] = mapped_column(String(20), default='propuesto')
+    razon_verificacion: Mapped[str] = mapped_column(Text, default='', server_default='')
     __table_args__ = (
         CheckConstraint('nivel_fidelidad BETWEEN 0 AND 3', name='ck_cambio_fidelidad'),
         CheckConstraint('reintentos BETWEEN 0 AND 2', name='ck_cambio_reintentos'),

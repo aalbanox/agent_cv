@@ -57,6 +57,28 @@ def test_reutiliza_marcadores_para_datos_repetidos(masker):
     assert len(resultado.mapa) == 1
 
 
+def test_enmascara_nombre_y_telefono_con_etiquetas_en_ingles(masker):
+    original = "Full name: Ada Lovelace\nPhone: +1 (415) 555-2671"
+
+    resultado = masker.mask(original)
+
+    assert "Ada Lovelace" not in resultado.texto_enmascarado
+    assert "+1 (415) 555-2671" not in resultado.texto_enmascarado
+    assert "Full name: [PERSONA_1]" in resultado.texto_enmascarado
+    assert "Phone: [TELEFONO_1]" in resultado.texto_enmascarado
+    assert masker.restore(resultado.texto_enmascarado, resultado.mapa) == original
+
+
+def test_enmascara_etiquetas_de_nombre_y_telefono_en_espanol(masker):
+    original = "Apellidos y nombres: Ana María Pérez\nMóvil: 0044 20 7946 0958"
+
+    resultado = masker.mask(original)
+
+    assert "Ana María Pérez" not in resultado.texto_enmascarado
+    assert "0044 20 7946 0958" not in resultado.texto_enmascarado
+    assert masker.restore(resultado.texto_enmascarado, resultado.mapa) == original
+
+
 def test_no_modifica_texto_sin_datos_detectables(masker):
     original = "Experiencia: Desarrollador Python durante tres años."
 

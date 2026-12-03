@@ -1,9 +1,25 @@
-// Servicio de autenticación: usa backend cuando VITE_API_URL está configurado y
-// mantiene simulación local explícita mientras se integra T05.
+import { apiRequest } from './apiClient';
 
-const getApiBaseUrl = () => {
-  const configured = import.meta?.env?.VITE_API_URL;
-  return typeof configured === 'string' ? configured.trim().replace(/\/+$/, '') : '';
+const leerRespuestaAuth = async (response) => {
+  let data;
+  try {
+    data = await response.json();
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      throw new Error('La API devolvió una respuesta de autenticación no válida.', { cause: error });
+    }
+    throw error;
+  }
+
+  if (
+    typeof data?.token !== 'string' ||
+    !data.token ||
+    !data.usuario ||
+    typeof data.usuario !== 'object'
+  ) {
+    throw new Error('La API devolvió una respuesta de autenticación incompleta.');
+  }
+  return data;
 };
 
 export const loginUsuario = async (email, password) => {
@@ -12,25 +28,12 @@ export const loginUsuario = async (email, password) => {
     throw new Error('Credenciales inválidas. La contraseña debe tener al menos 8 caracteres.');
   }
 
-  const apiUrl = getApiBaseUrl();
-  if (apiUrl && import.meta?.env?.VITE_AUTH_ENDPOINT_READY === 'true') {
-    const response = await fetch(`${apiUrl}/api/v1/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ correo: cleanEmail, contrasena: password }),
-    });
-    if (!response.ok) {
-      const body = await response.json().catch(() => ({}));
-      throw new Error(body.detail || 'Correo o contraseña incorrectos.');
-    }
-    return response.json();
-  }
-
-  await new Promise((resolve) => setTimeout(resolve, 400));
-  return {
-    token: 'demo-local-session-token',
-    usuario: { email: cleanEmail, rol: 'postulante', modoDemo: true },
-  };
+  const response = await apiRequest('/api/v1/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ correo: cleanEmail, contrasena: password }),
+  });
+  return leerRespuestaAuth(response);
 };
 
 export const registrarUsuario = async (nombre, email, password, codigoInvitacion = '') => {
@@ -41,46 +44,29 @@ export const registrarUsuario = async (nombre, email, password, codigoInvitacion
   if (!cleanNombre || !cleanEmail || !cleanEmail.includes('@') || typeof password !== 'string' || password.length < 8) {
     throw new Error('Completa todos los campos (contraseña mín. 8 caracteres).');
   }
+  if (!cleanCodigo) throw new Error('El código de invitación es obligatorio.');
 
-  if (!cleanCodigo) {
-    throw new Error('El código de invitación es obligatorio.');
-  }
-
-  const apiUrl = getApiBaseUrl();
-  if (apiUrl && import.meta?.env?.VITE_AUTH_ENDPOINT_READY === 'true') {
-    const response = await fetch(`${apiUrl}/api/v1/auth/registro`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        nombre: cleanNombre,
-        correo: cleanEmail,
-        contrasena: password,
-        codigo_invitacion: cleanCodigo || null,
-      }),
-    });
-    if (!response.ok) {
-      const body = await response.json().catch(() => ({}));
-      throw new Error(body.detail || 'No se pudo crear la cuenta.');
-    }
-    return response.json();
-  }
-
-  await new Promise((resolve) => setTimeout(resolve, 400));
-  return {
-    mensaje: 'Cuenta creada correctamente',
-    token: 'demo-local-session-token',
-    usuario: {
+  const response = await apiRequest('/api/v1/auth/registro', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
       nombre: cleanNombre,
-      email: cleanEmail,
-      rol: 'postulante',
-      codigoInvitacion: cleanCodigo,
-      modoDemo: true,
-    },
-  };
+      correo: cleanEmail,
+      contrasena: password,
+      codigo_invitacion: cleanCodigo,
+    }),
+  });
+  return leerRespuestaAuth(response);
 };
 
 export const cerrarSesion = () => {
-  if (typeof localStorage === 'undefined') return;
-  localStorage.removeItem('token');
-  localStorage.removeItem('usuario');
+  if (typeof localStorage !== 'undefined') {
+    localStorage.removeItem('token');
+    localStorage.removeItem('usuario');
+  }
+  if (typeof sessionStorage !== 'undefined') {
+    sessionStorage.removeItem('adaptacionActualId');
+    sessionStorage.removeItem('trabajoActual');
+    sessionStorage.removeItem('resultadoOptimizacion');
+  }
 };

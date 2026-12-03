@@ -3,6 +3,7 @@ from pydantic import BaseModel, Field, field_validator
 from agente_cv.schemas.analysis import CVAnalizado, OfertaAnalizada, TipoRequisito
 
 PrioridadBrecha = Literal["alta", "media", "baja"]
+DimensionComparacion = Literal["requisito", "nivel_experiencia", "formacion"]
 
 
 class ComparacionInput(BaseModel):
@@ -13,11 +14,29 @@ class ComparacionInput(BaseModel):
 
 
 class RequisitoEvaluado(BaseModel):
-    """Resultado de comparar un requisito de oferta frente al CV."""
+    """Resultado de comparar un requisito de oferta frente al CV.
+
+    Un puntaje nulo indica que la evidencia explícita no permite decidir.
+    """
 
     tipo: TipoRequisito
     termino: str = Field(..., min_length=1)
-    cumple: bool
+    dimension: DimensionComparacion = Field(
+        default="requisito",
+        description="Dimensión utilizada para ponderar el requisito.",
+    )
+    cumple: bool | None = Field(
+        description=(
+            "True si obtiene 100; false si se determinó un puntaje menor; "
+            "null si falta evidencia para decidir."
+        )
+    )
+    puntaje: int | None = Field(
+        default=None,
+        ge=0,
+        le=100,
+        description="Puntaje del requisito (0, 50, 100 o null si es indeterminado).",
+    )
     evidencia_cv: str | None = None
 
 
@@ -38,9 +57,20 @@ class BrechaDetectada(BaseModel):
 
 
 class ResultadoComparacion(BaseModel):
-    """Salida estructurada del comparador con reglas fijas (RN09)."""
+    """Salida estructurada del comparador con reglas fijas (RN09).
+
+    El puntaje general es nulo si algún criterio aplicable es indeterminado.
+    """
 
     requisitos_evaluados: list[RequisitoEvaluado] = Field(default_factory=list)
     brechas: list[BrechaDetectada] = Field(default_factory=list)
-    puntaje_inicial: int = Field(..., ge=0, le=100)
-    preguntas_aclaratorias: list[str] = Field(default_factory=list)
+    puntaje_inicial: int | None = Field(
+        default=None,
+        ge=0,
+        le=100,
+        description="Nulo mientras haya criterios aplicables indeterminados.",
+    )
+    preguntas_aclaratorias: list[str] = Field(
+        default_factory=list,
+        description="Preguntas necesarias para resolver requisitos indeterminados.",
+    )
