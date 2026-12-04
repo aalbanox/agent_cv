@@ -11,7 +11,15 @@
 - Marca las casillas secundarias cuando exista una entrega o artefacto identificable.
 - Marca la casilla principal solo después de comprobar el criterio de validación indicado. Una entrega parcial no cierra una tarea.
 
-> **Actualización del 02/12/2026:** se integraron desde Cruz la creación de invitaciones administrativas (T05) y el comparador determinista T11. La suite backend se volvió a ejecutar: 94 pruebas pasaron en Python 3.14. El puntaje T11 es preliminar: pondera requisitos obligatorios (60 %) y deseables (25 %); falta definir y validar el 15 % de nivel/formación. No se hicieron llamadas LLM nuevas. La evaluación T26 histórica conserva ATS `null` porque es anterior al comparador. Para T19, SSE con LLM simulado, CORS local, token, rate limit y validación ya están probados; sigue pendiente conectar y validar la interfaz. `compileall`, build y lint frontend pasaron en la revisión anterior. PostgreSQL, despliegue y Python 3.12 siguen sin validar.
+> **Actualización del 02/12/2026:** se integraron T05/T09, T11 y el flujo persistido de T14. La suite backend tiene 120 pruebas con SQLite y pipeline simulado; `compileall` y `docker compose config --quiet` pasan. T08 incluye perfil maestro cifrado; T05, gestión de invitaciones y borrado de cuenta. T11 aplica pesos 60/25/7.5/7.5, redistribución y rúbrica 100/50/0; RN09 sigue pendiente y la API v1 oculta sus puntajes preliminares. No se hicieron llamadas LLM nuevas. **Prioridad inmediata: completar y probar el flujo funcional en local con SQLite. Docker, ejecución de contenedores y validación PostgreSQL se posponen para la etapa final.**
+
+## Orden de trabajo actual
+
+1. **Primero: funcionamiento local.** Usar el backend FastAPI con SQLite, migraciones Alembic y pruebas con dobles; conectar carga, SSE, decisiones y exportación para comprobar el recorrido de punta a punta. No requiere Docker ni PostgreSQL.
+2. **Después: proveedores reales.** Probar LLM cuando haya claves y cuota disponibles; registrar errores sin usar CV reales.
+3. **Al final: portabilidad y despliegue.** Arrancar Compose, validar migraciones en PostgreSQL y realizar despliegue solo después de aprobar el recorrido local.
+
+El backend ya tiene cobertura local de T14; el bloqueo para el recorrido visible de extremo a extremo es que las pantallas T15/T18 todavía trabajan con datos simulados y no consumen esas rutas. Las tareas de PostgreSQL y Docker no bloquean este hito local.
 
 ## Responsables y cola de revisión
 
@@ -36,7 +44,7 @@
   - Responsable: Centeno.
   - Validar: Repositorio inicial en main, protección de rama, estructura base, Docker, CI y .env.example disponibles.
   - [x] Entrega recibida.
-  - Evidencia (PR, commit, issue o prueba): Repositorio, estructura y `backend/.env.example` presentes. No hay Dockerfile, docker-compose ni configuración CI versionada; la protección de `main` no se verificó. La tarea completa sigue pendiente.
+  - Evidencia (PR, commit, issue o prueba): Repositorio, estructura y `backend/.env.example` presentes; se añadieron `backend/Dockerfile`, `compose.yaml` y workflow backend CI. `docker compose config --quiet` pasa; no se pudieron iniciar contenedores ni validar PostgreSQL porque el daemon local no está activo. La protección de `main` tampoco se verificó.
 
 - [x] **T02 — Definir los puertos y los esquemas Pydantic de cada subagente**
   - Responsable: Centeno / **Valencia (YO)**. Depende de: `T01`.
@@ -49,7 +57,7 @@
   - Responsable: Nuñez.
   - Validar: Modelo de datos y migraciones ejecutables en PostgreSQL local.
   - [x] Entrega recibida.
-  - Evidencia (PR, commit, issue o prueba): 15 entidades y migración inicial presentes. Las pruebas de migración pasaron en SQLite; PostgreSQL no se ejecutó ni se conectó en esta revisión.
+  - Evidencia (PR, commit, issue o prueba): Modelos y migraciones Alembic presentes, incluida `0005` para resultados y requisitos indeterminados. Las pruebas de migración pasan en SQLite; PostgreSQL no se ejecutó localmente. El workflow añadido contiene un job PostgreSQL pendiente de CI.
 
 - [ ] **T04 — Frontend base: React y Vite, rutas, login y diseño general**
   - Responsable: Arévalo.
@@ -60,8 +68,8 @@
 - [ ] **T05 — Autenticación, roles y códigos de invitación (CU01)**
   - Responsable: Cruz. Depende de: `T01`.
   - Validar: Flujo de autenticación, roles y códigos de invitación funcional (CU01).
-  - [x] Entrega recibida e integrada parcialmente en Valencia (`b204740`).
-  - Evidencia (PR, commit, issue o prueba): Registro, login, JWT, `/me`, invitación obligatoria y protección de rutas están implementados. Se integró `POST /admin/invitaciones`, protegido para administradores y probado con respuestas 201/401/403. Faltan consultar/revocar invitaciones, eliminar cuenta y conectar la autenticación del frontend; la tarea no se cierra.
+  - [x] Entrega recibida e integrada en Valencia (`b204740`).
+  - Evidencia (PR, commit, issue o prueba): Registro, login, JWT, `/me`, invitación obligatoria y protección de rutas; administración permite crear, listar y revocar invitaciones. `DELETE /api/v1/auth/cuenta` elimina la cuenta autenticada. Rutas probadas localmente; integración frontend corresponde a T19 y PostgreSQL a T03.
 
 - [ ] **T06 — Adaptador de LLM con Gemini y respaldo en Groq**
   - Responsable: Centeno. Depende de: `T01`.
@@ -82,13 +90,14 @@
   - Responsable: Nuñez. Depende de: `T03`.
   - Validar: Parser PDF/DOCX funcional y perfil maestro disponible (CU02).
   - [x] Entrega recibida.
-  - Evidencia (PR, commit, issue o prueba): Parser PDF/DOCX y detección heurística de secciones implementados; pruebas locales pasan. No encontré implementación del perfil maestro; el parser no realiza OCR.
+  - [x] Criterio validado localmente.
+  - Evidencia (PR, commit, issue o prueba): Parser PDF/DOCX, detección heurística de secciones y perfil maestro con original/mapa cifrados, aislamiento por propietario y borrado implementados; pruebas locales pasan. No se realiza OCR ni se ha validado PostgreSQL.
 
 - [ ] **T09 — Enmascarador de datos personales (RF10)**
   - Responsable: Cruz.
   - Validar: Datos personales enmascarados antes de su procesamiento según RF10.
   - [x] Entrega recibida.
-  - Evidencia (PR, commit, issue o prueba): `RegexMasker` está implementado y conectado al pipeline; pruebas cubren correo, teléfono, DNI y nombre con etiqueta. La detección de nombres depende de etiquetas como `Nombre:` y no cubre toda PII posible; falta validar el alcance de RF10 antes de cerrar.
+  - Evidencia (PR, commit, issue o prueba): `RegexMasker` cubre correo, DNI, teléfonos etiquetados con formato internacional y nombres con etiquetas en español/inglés; pruebas cubren enmascarado y restauración. Sigue siendo detección por patrón y no cubre toda PII posible; acordar el alcance de RF10 antes de usar CV reales con LLM.
 
 - [ ] **T10 — Orquestador: paralelismo, reintentos y tiempos máximos**
   - Responsable: Centeno. Depende de: `T06`.
@@ -100,7 +109,7 @@
   - Responsable: Cruz. Depende de: `T07`.
   - Validar: Comparador funcionando con las reglas fijas de RN09.
   - [x] Entrega recibida.
-  - Evidencia (PR, commit, issue o prueba): Se integró `RuleComparator` al pipeline. Compara requisitos con evidencia, registra brechas y calcula un puntaje preliminar (60 % obligatorios, 25 % deseables). Las pruebas cubren normalización, coincidencia de términos, determinismo y pipeline. Falta definir/validar el 15 % de nivel y formación; no se cierra RN09 ni se presenta el puntaje como definitivo.
+  - Evidencia (PR, commit, issue o prueba): `RuleComparator` compara requisitos, registra brechas y aplica 60 % obligatorios, 25 % deseables, 7.5 % nivel/experiencia y 7.5 % formación; redistribuye los pesos de categorías no solicitadas. Aplica la rúbrica 100/50/0 a niveles explícitos. Si falta evidencia verificable para nivel/formación, devuelve `cumple: null`, puntaje final `null` y una pregunta aclaratoria. Las pruebas específicas cubren normalización, límites de palabra, ponderación, redistribución, niveles, años de experiencia y ausencia de evidencia. RN09 aún requiere validación del equipo; el puntaje sigue siendo preliminar.
 
 - [ ] **T12 — Reescritor por sección con fuente de cada cambio**
   - Responsable: **Valencia (YO)**. Depende de: `T07`.
@@ -119,8 +128,9 @@
 - [ ] **T14 — API de adaptaciones, decisiones y errores, con límite de uso (CU03, CU04, CU06)**
   - Responsable: Cruz. Depende de: `T09`.
   - Validar: API de adaptaciones, decisiones y errores con límite de uso (CU03, CU04, CU06).
-  - [x] Entrega recibida.
-  - Evidencia (PR, commit, issue o prueba): Hay `POST /api/adaptar`, eventos SSE, validación de entrada, límite en memoria y token Bearer opcional. No hay endpoints para persistir una adaptación, decidir/aprobar cambios o exportar; errores del pipeline se emiten como evento SSE genérico.
+  - [x] Implementación local integrada.
+  - [x] Criterios de API validados localmente con dobles.
+  - Evidencia (PR, commit, issue o prueba): `POST /api/v1/adaptaciones` recibe PDF/DOCX y emite progreso SSE; GET consulta con propiedad, PATCH persiste decisiones y POST exporta PDF/DOCX tras decisión final. Migración `0005` persiste resultados y requisitos indeterminados. TestClient cubre flujo, privacidad, rate limit, propiedad, exportación y errores sobre SQLite. Falta integración frontend, PostgreSQL y validación con proveedores reales (T19/T03/T06).
 
 - [ ] **T15 — Pantalla de adaptación con progreso en vivo**
   - Responsable: Arévalo.
@@ -139,7 +149,7 @@
   - Responsable: Centeno. Depende de: `T10`.
   - Validar: Agente principal integrado con emisión de eventos SSE.
   - [x] Entrega recibida.
-  - Evidencia (PR, commit, issue o prueba): `/api/adaptar` expone el pipeline mediante SSE y la prueba de ruta verifica progreso y resultado; la suite completa pasa. No se ha probado el recorrido extremo a extremo con proveedor real ni desde la interfaz.
+  - Evidencia (PR, commit, issue o prueba): `/api/adaptar` expone el pipeline mediante SSE y la prueba de ruta verifica progreso y resultado; el flujo T14 también usa el pipeline detrás de SSE. La suite completa pasa 120 pruebas. No se ha probado el recorrido extremo a extremo con proveedor real ni desde la interfaz.
 
 ### Etapa 3. Integración
 
@@ -153,7 +163,7 @@
   - Responsable: Todos (incluido **Valencia / YO**). Depende de: `T17`.
   - Validar: Flujo completo probado de extremo a extremo y fallas de integración corregidas.
   - [ ] Entrega recibida / aportes completados.
-  - Evidencia (PR, commit, issue o prueba): Valencia añadió pruebas `TestClient` que recorren `/api/adaptar` con el pipeline backend real y un LLM simulado, y prueban CORS, token (401/403), rate limit (429) y validación (422); las 94 pruebas backend pasan. T19 sigue abierta: la interfaz aún opera en modo demo y no se conecta al backend; carga, SSE desde frontend, persistencia, decisiones y exportación siguen pendientes de integración y validación conjunta. La auditoría de UI está en `../anti-slop/audit-001-2026-12-01.md`; las correcciones esperan aprobación.
+  - Evidencia (PR, commit, issue o prueba): Pruebas TestClient recorren `/api/adaptar` con pipeline real y LLM simulado, validando CORS, token, rate limit y entrada. T14 añade pruebas de flujo persistido con pipeline simulado. La suite backend actual tiene 120 pruebas. T19 sigue abierta: la interfaz aún opera en modo demo y no se conecta al backend; falta integración conjunta del recorrido frontend. La auditoría de UI está en `../anti-slop/audit-001-2026-12-01.md`; las correcciones esperan aprobación.
 
 - [ ] **T20 — Despliegue: Cloudflare Pages, Render con Docker y Neon**
   - Responsable: Centeno / Nuñez. Depende de: `T19`.
@@ -177,7 +187,7 @@
   - Responsable: Todos (incluido **Valencia / YO**). Depende de: `T19`.
   - Validar: Alcance congelado, README actualizado y registro de uso de IA actualizado.
   - [ ] Entrega recibida / aportes completados.
-  - Evidencia (PR, commit, issue o prueba): README refleja el estado actual y 94 pruebas; `REGISTRO_USO_IA.md` documenta los aportes de Valencia y marca como incompleto el registro del equipo. No se congelan funciones mientras T19 siga pendiente.
+  - Evidencia (PR, commit, issue o prueba): README, contrato y cronograma reflejan el estado local; `REGISTRO_USO_IA.md` documenta los aportes de Valencia y marca como incompleto el registro del equipo. No se congelan funciones mientras T19 siga pendiente.
 
 ### Etapa 4. Pruebas y entrega
 
@@ -186,19 +196,19 @@
   - Validar: Pruebas unitarias y de integración ejecutadas, con resultados registrados.
   - [x] Entrega recibida / aportes completados.
   - [x] Criterio validado localmente.
-  - Evidencia (PR, commit, issue o prueba): `backend/.venv` ejecutó `python -m pytest tests -q`: 44 passed. Incluye parser/exportador, SQLite, aislamiento de propietario, pipeline simulado, adaptador LLM simulado y ruta SSE simulada. No equivale a una prueba en vivo con PostgreSQL, proveedores LLM ni interfaz completa.
+  - Evidencia (PR, commit, issue o prueba): `python -m pytest -q` pasó 120 pruebas y `compileall` completó. Incluye parser/exportador, SQLite, aislamiento de propietario, pipeline y LLM simulados, migraciones y rutas SSE; Compose valida su configuración. No equivale a una prueba en vivo con PostgreSQL, proveedores LLM ni interfaz completa.
 
 - [ ] **T25 — Pruebas de errores y seguridad: 403, 404, 429, 502 y 504, enmascarado y aislamiento**
   - Responsable: Cruz. Depende de: `T23`.
   - Validar: Pruebas de 403, 404, 429, 502 y 504; enmascarado y aislamiento verificados.
   - [x] Entrega recibida.
-  - Evidencia (PR, commit, issue o prueba): Hay comprobación de token opcional (401/403), rate limit (429), manejo de fallos de proveedores y enmascarado; pruebas de aislamiento y PII pasan. No hay cobertura comprobada para 404/502/504 ni pruebas específicas del token/rate limit; el endpoint de adaptación informa errores de pipeline en SSE.
+  - Evidencia (PR, commit, issue o prueba): Hay pruebas de 401/403 en autenticación, 404 por aislamiento, 429 por límite, PII y fallos SSE sin persistencia. El flujo SSE conserva HTTP 200 después de iniciar el stream y reporta errores mediante eventos; los códigos 502/504 no corresponden a esos fallos posteriores al inicio y requieren acordar cómo probar fallos pre-stream.
 
 - [ ] **T26 — Pruebas con el LLM: 3 repeticiones por caso, medición de puntaje y del verificador**
   - Responsable: **Valencia (YO)**. Depende de: `T23`.
   - Validar: Tres repeticiones por caso con el LLM; puntajes y resultados del verificador registrados.
   - [ ] Implementación propia completada.
-  - Evidencia (PR, commit, issue o prueba): `backend/evaluacion_llm.py` admite de 1 a 3 repeticiones por caso. El informe completo está en `backend/evaluacion_llm_resultados_2026-12-01_completa_v2.json`: seis ejecuciones completadas, 40 llamadas al adaptador, 13 respaldos de Groq tras HTTP 429 de Gemini, ocho cambios propuestos, cero bloqueados y cuatro reintentos. El informe incluye proveedor por intento y no guarda prompts ni respuestas crudas; se generó antes de integrar T11, por lo que su puntaje ATS permanece `null`. El comparador actual es preliminar y no se repitieron llamadas LLM.
+  - Evidencia (PR, commit, issue o prueba): `backend/evaluacion_llm.py` admite de 1 a 3 repeticiones por caso y genera informes versión 3 que registran puntaje preliminar, requisitos cumplidos, indeterminados y brechas por repetición, con promedio/mínimo/máximo por caso. El informe completo histórico está en `backend/evaluacion_llm_resultados_2026-12-01_completa_v2.json`: seis ejecuciones completadas, 40 llamadas al adaptador, 13 respaldos de Groq tras HTTP 429 de Gemini, ocho cambios propuestos, cero bloqueados y cuatro reintentos. El histórico incluye proveedor por intento y no guarda prompts ni respuestas crudas; se generó antes de integrar T11, por lo que permanece con `puntaje_ats: null`. En la validación anterior la suite pasó 106 pruebas; no se repitieron llamadas LLM. La suite actual pasa 120 pruebas.
 
 - [ ] **T27 — Pruebas de rendimiento y de despliegue en la nube**
   - Responsable: Centeno. Depende de: `T23`.
@@ -243,14 +253,14 @@ Aplicar a cada entrega, sin necesidad de crear una actividad nueva:
 
 | ID | Responsable | Bloqueo / observación | Acción pendiente |
 | --- | --- | --- | --- |
-| T05 | Cruz / Valencia | Registro, JWT, roles y creación administrativa de invitaciones integrados. Faltan consultar/revocar invitaciones, eliminar cuenta y conectar el frontend. | Completar los endpoints pendientes de T05 y conectar la autenticación real del frontend. |
-| T09 | Cruz | El enmascarador está integrado, pero reconoce solo patrones definidos; los nombres requieren etiqueta y no se cubre toda PII. | Acordar alcance de RF10 y ampliar/validar casos antes de usar CV reales con LLM. |
-| T11 | Cruz | Comparador integrado, pero solo cubre 85 % de la ponderación como resultado preliminar; falta definir/validar nivel y formación. | Acordar y probar el 15 % restante antes de exponer puntaje ATS definitivo. |
-| T14/T15/T18 | Cruz / Arévalo / Valencia | El backend y la interfaz no forman un recorrido conectado; no hay persistencia de decisiones ni exportación API en el flujo activo. | Integrar carga PDF/DOCX, SSE, decisiones por cambio y exportación DOCX/PDF. |
+| T05 | Cruz / Valencia | Backend implementa registro, JWT, roles, gestión de invitaciones y borrado de cuenta; la UI sigue en demo. | Integrar autenticación real en el frontend dentro de T19. |
+| T09 | Cruz | El enmascarador detecta patrones conocidos, pero no garantiza cobertura de toda PII. | Acordar alcance de RF10 y validar antes de usar CV reales con LLM. |
+| T11 | Cruz / Valencia | Ponderación y rúbrica implementadas; el resultado sigue siendo preliminar hasta validar la interpretación completa de RN09. | Revisar con el equipo las equivalencias explícitas de nivel/formación y validar RN09 antes de exponer puntaje ATS definitivo. |
+| T14/T15/T18 | Cruz / Arévalo / Valencia | Backend T14 funciona localmente con SQLite y pipeline simulado; frontend aún no lo consume. | Completar primero la conexión local de carga, SSE, decisiones y exportación; dejar PostgreSQL y Docker para la etapa final. |
 | T04/T15/T18 | Arévalo / equipo | La interfaz muestra datos y resultados de ejemplo sin rotularlos como ficticios. La auditoría 001 registra este y otros hallazgos. | Revisar los números aprobados de `../anti-slop/audit-001-2026-12-01.md` antes de cambiar la UI. |
 | T10 | Centeno / Valencia | `OrchestratorService` existe, pero el pipeline usa su propia coordinación. | Acordar si se integra el servicio técnico o se ajusta el alcance de T10. |
-| T03/T20 | Nuñez / Centeno | Solo se validó SQLite local; no hay Docker ni evidencia de PostgreSQL/despliegue. | Preparar entorno desechable y ejecutar migración/pruebas de integración antes de desplegar. |
-| T23 | Valencia / equipo | README y registro de uso de IA actualizados parcialmente. El alcance no puede congelarse antes de cerrar T19. | Cada responsable debe registrar su uso de IA; acordar congelamiento después de validar la integración. |
+| T01/T03/T20 | Nuñez / Centeno | El scaffolding y `docker compose config --quiet` están listos; no se ha iniciado Docker ni validado PostgreSQL. Es una verificación de etapa final, no un bloqueo del flujo local con SQLite. | Posponer arranque de contenedores, migración PostgreSQL y despliegue hasta aprobar el recorrido local. |
+| T23 | Valencia / equipo | README, contrato y cronograma actualizados para el avance local; el registro del equipo sigue incompleto. | Cada responsable debe registrar su uso de IA; acordar congelamiento después de validar T19. |
 
 ### Cierre de entrega
 

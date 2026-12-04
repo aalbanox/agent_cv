@@ -1,99 +1,93 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { cerrarSesion } from '../services/authService';
+import { ejecutarOptimizacionCV } from '../services/cvService';
+import { safeGetStoredUser } from '../utils/storage';
 import './Progreso.css';
 
 const ETAPAS = [
-  (nombreArchivo) => `Extrayendo estructura y experiencia de ${nombreArchivo}`,
-  () => 'Analizando requisitos clave y palabras clave ATS de la oferta',
-  () => 'Reescribiendo logros con métricas de impacto',
-  () => 'Generando comparativa lista para revisión'
+  'Recibiendo la solicitud',
+  'Analizando la oferta y el CV',
+  'Generando propuestas',
+  'Verificando los cambios',
 ];
-
-const crearResultado = () => ({
-  puntajeATS: 92,
-  puestoDetectado: 'Perfil Objetivo',
-  sugerencias: [
-    {
-      id: 'sugerencia-1',
-      seccion: 'Experiencia',
-      original: 'Responsable de preparar reportes semanales de ventas.',
-      optimizado: 'Automaticé reportes semanales de ventas y reduje su preparación de 5 horas a 45 minutos.',
-      motivo: 'Destaca una acción concreta y cuantifica el ahorro de tiempo.',
-      estado: 'pendiente'
-    },
-    {
-      id: 'sugerencia-2',
-      seccion: 'Logros',
-      original: 'Colaboré con el equipo para mejorar la atención al cliente.',
-      optimizado: 'Coordiné mejoras en la atención al cliente que elevaron la satisfacción en un 18%.',
-      motivo: 'Refuerza el impacto con un resultado medible.',
-      estado: 'pendiente'
-    },
-    {
-      id: 'sugerencia-3',
-      seccion: 'Habilidades',
-      original: 'Conocimientos de análisis y visualización de datos.',
-      optimizado: 'Análisis de datos y creación de tableros de indicadores con SQL y Power BI.',
-      motivo: 'Incluye herramientas y palabras clave relevantes para filtros ATS.',
-      estado: 'pendiente'
-    }
-  ]
-});
 
 export default function Progreso() {
   const navigate = useNavigate();
-  const usuario = JSON.parse(localStorage.getItem('usuario') || '{}');
-  const [trabajo] = useState(() => {
-    const storedTrabajo = sessionStorage.getItem('trabajoActual');
-    if (!storedTrabajo) return null;
-
-    try {
-      const parsedTrabajo = JSON.parse(storedTrabajo);
-      return parsedTrabajo && typeof parsedTrabajo.nombreArchivo === 'string'
-        ? parsedTrabajo
-        : null;
-    } catch {
-      return null;
-    }
+  const location = useLocation();
+  const usuario = safeGetStoredUser();
+  const [solicitud] = useState(() => {
+    const state = location.state;
+    return state?.archivoCV && typeof state?.ofertaTexto === 'string'
+      ? state
+      : null;
   });
-  const [etapasCompletadas, setEtapasCompletadas] = useState(0);
+  const [etapa, setEtapa] = useState(0);
+  const [mensaje, setMensaje] = useState('Conectando con la API local...');
+  const [isLoading, setIsLoading] = useState(true);
   const [isComplete, setIsComplete] = useState(false);
+  const [adaptacionId, setAdaptacionId] = useState('');
+  const [storageWarning, setStorageWarning] = useState('');
+  const [error, setError] = useState('');
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
-    if (!trabajo) {
-      sessionStorage.removeItem('trabajoActual');
+    if (!solicitud) {
       navigate('/subir-cv', { replace: true });
+      return undefined;
     }
-  }, [trabajo, navigate]);
 
-  useEffect(() => {
-    if (!trabajo || isComplete) return undefined;
+    let active = true;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setIsLoading(true);
+      setError('');
+      setIsComplete(false);
+      setEtapa(0);
+      setMensaje('Conectando con la API local...');
 
-    const timer = setTimeout(() => {
-      const siguienteEtapa = etapasCompletadas + 1;
-      setEtapasCompletadas(siguienteEtapa);
+      try {
+        const result = await ejecutarOptimizacionCV({
+          archivoCV: solicitud.archivoCV,
+          ofertaTexto: solicitud.ofertaTexto,
+          signal: controller.signal,
+          onProgress: ({ stage, message: progressMessage }) => {
+            if (!active) return;
+            setEtapa(stage);
+            if (progressMessage) setMensaje(progressMessage);
+          },
+        });
+        if (!active) return;
 
-      if (siguienteEtapa === ETAPAS.length) {
-        sessionStorage.setItem('resultadoOptimizacion', JSON.stringify(crearResultado()));
+        setAdaptacionId(result.adaptacionId);
         setIsComplete(true);
+        setMensaje('La propuesta está lista para revisar.');
+        try {
+          sessionStorage.setItem('adaptacionActualId', result.adaptacionId);
+        } catch {
+          setStorageWarning('La propuesta está lista, pero no se conservará si recargas esta página.');
+        }
+      } catch (requestError) {
+        if (!active || requestError?.name === 'AbortError') return;
+        setError(requestError?.message || 'No se pudo completar la adaptación del CV.');
+      } finally {
+        if (active) setIsLoading(false);
       }
-    }, 1200);
+    }, 0);
 
-    return () => clearTimeout(timer);
-  }, [trabajo, etapasCompletadas, isComplete]);
-
-  useEffect(() => {
-    if (!isComplete) return undefined;
-    const timer = setTimeout(() => navigate('/aprobar'), 2500);
-    return () => clearTimeout(timer);
-  }, [isComplete, navigate]);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [solicitud, navigate, retryCount]);
 
   const handleLogout = () => {
-    localStorage.clear();
+    cerrarSesion();
     navigate('/login', { replace: true });
   };
 
-  const progreso = Math.round((etapasCompletadas / ETAPAS.length) * 100);
+  const progreso = Math.round((etapa / ETAPAS.length) * 100);
 
   return (
     <div className="progreso-page">
@@ -129,18 +123,18 @@ export default function Progreso() {
 
       <main className="progreso-main">
         <section className="progreso-panel" aria-labelledby="progreso-title">
-          <span className="progreso-eyebrow">En preparación</span>
-          <h1 id="progreso-title">Dando forma a tu próxima oportunidad.</h1>
-          <p className="progreso-intro">
-            {trabajo
-              ? `Estamos trabajando sobre ${trabajo.nombreArchivo}. Puedes seguir cada etapa aquí.`
-              : 'Estamos preparando tu espacio de trabajo.'}
+          <span className="progreso-eyebrow">{isComplete ? 'Lista para revisar' : 'Adaptación en curso'}</span>
+          <h1 id="progreso-title">Preparando tu propuesta.</h1>
+          <p className="progreso-intro" aria-live="polite">
+            {solicitud
+              ? `Archivo: ${solicitud.archivoCV.name}. ${mensaje}`
+              : 'No hay una solicitud activa.'}
           </p>
 
           <div
             className="progreso-meter"
             role="progressbar"
-            aria-label="Progreso de optimización"
+            aria-label="Progreso de adaptación"
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={progreso}
@@ -152,13 +146,13 @@ export default function Progreso() {
           </div>
 
           <ol className="progreso-stages" aria-live="polite">
-            {ETAPAS.map((etapa, index) => {
-              const isDone = index < etapasCompletadas;
-              const isCurrent = index === etapasCompletadas && !isComplete;
+            {ETAPAS.map((titulo, index) => {
+              const isDone = index < etapa || isComplete;
+              const isCurrent = index === etapa && isLoading;
               const status = isDone ? 'completed' : isCurrent ? 'current' : 'pending';
 
               return (
-                <li className={`progreso-stage progreso-stage--${status}`} key={index}>
+                <li className={`progreso-stage progreso-stage--${status}`} key={titulo}>
                   <span className="progreso-stage-indicator" aria-hidden="true">
                     {isDone ? (
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -170,7 +164,7 @@ export default function Progreso() {
                       <span>{String(index + 1).padStart(2, '0')}</span>
                     )}
                   </span>
-                  <span className="progreso-stage-title">{etapa(trabajo?.nombreArchivo || 'tu CV')}</span>
+                  <span className="progreso-stage-title">{titulo}</span>
                   <span className="progreso-stage-status">
                     {isDone ? 'Completado' : isCurrent ? 'En curso' : 'Pendiente'}
                   </span>
@@ -179,18 +173,28 @@ export default function Progreso() {
             })}
           </ol>
 
-          <div className="progreso-cold-start">
-            <span className="progreso-cold-start-mark" aria-hidden="true">i</span>
-            <p>
-              Si el servidor estaba en reposo, el arranque en frío puede tomar unos segundos extra.
-            </p>
-          </div>
+          {error && (
+            <div className="progreso-error" role="alert">
+              <p>{error}</p>
+              <button
+                type="button"
+                onClick={() => setRetryCount((current) => current + 1)}
+              >
+                Reintentar adaptación
+              </button>
+            </div>
+          )}
+
+          {storageWarning && <p className="progreso-storage-warning" role="status">{storageWarning}</p>}
 
           {isComplete && (
             <div className="progreso-complete" role="status">
-              <p>Tu propuesta está lista para revisar.</p>
-              <button type="button" onClick={() => navigate('/aprobar')}>
-                Ver propuesta de cambios <span aria-hidden="true">→</span>
+              <p>La API guardó la propuesta para este CV.</p>
+              <button
+                type="button"
+                onClick={() => navigate('/aprobar', { state: { adaptacionId } })}
+              >
+                Revisar cambios <span aria-hidden="true">→</span>
               </button>
             </div>
           )}

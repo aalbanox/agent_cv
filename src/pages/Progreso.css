@@ -314,6 +314,41 @@
   font-size: 16px;
 }
 
+.progreso-error,
+.progreso-storage-warning {
+  margin-top: 20px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-light);
+  border-radius: 8px;
+  background-color: var(--bg-white);
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+}
+
+.progreso-error p {
+  margin: 0;
+}
+
+.progreso-error button {
+  min-height: 40px;
+  margin-top: 10px;
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background-color: var(--bg-white);
+  color: var(--ink-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.progreso-error button:hover {
+  border-color: var(--ink-primary);
+}
+
+.progreso-storage-warning {
+  margin-bottom: 0;
+}
+
 @media (max-width: 600px) {
   .progreso-topbar {
     min-height: 66px;

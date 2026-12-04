@@ -1,5 +1,7 @@
 
-from fastapi import APIRouter, Depends, HTTPException, status
+import logging
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -21,6 +23,7 @@ from agente_cv.schemas.auth import (
 )
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Autenticación"])
+logger = logging.getLogger(__name__)
 
 
 def _auth_response(usuario: Usuario) -> AuthResponse:
@@ -68,6 +71,12 @@ def register(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="El código de invitación no existe.",
+        )
+
+    if invitacion.revocada:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El código de invitación fue revocado.",
         )
 
     # Comprobar vencimiento.
@@ -158,3 +167,24 @@ def get_me(
         email=usuario.correo,
         rol=usuario.rol,
     )
+
+
+@router.delete("/cuenta", status_code=status.HTTP_204_NO_CONTENT)
+def delete_account(
+    usuario: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Elimina la cuenta autenticada y sus recursos relacionados."""
+
+    db.delete(usuario)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        logger.error("No se pudo completar el borrado en cascada de una cuenta.")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="No se pudo eliminar la cuenta y sus recursos.",
+        ) from None
+
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

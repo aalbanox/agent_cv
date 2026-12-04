@@ -36,3 +36,4 @@ class InvitationResponse(BaseModel):
     usos_maximos: int
     usos_hechos: int
     vencimiento: datetime
+    revocada: bool

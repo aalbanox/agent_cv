@@ -114,6 +114,7 @@ def resumir_ejecucion(
 
     cambios = resultado.cambios
     niveles = Counter(cambio.nivel_fidelidad for cambio in cambios)
+    comparacion = resultado.comparacion_inicial
     return {
         "repeticion": repeticion,
         "estado": "completado",
@@ -122,7 +123,78 @@ def resumir_ejecucion(
         "cambios_bloqueados": resultado.total_bloqueados,
         "reintentos": resultado.total_reintentos,
         "niveles_fidelidad": {str(nivel): niveles.get(nivel, 0) for nivel in range(4)},
+        "comparacion_t11": (
+            {
+                "puntaje_preliminar": resultado.puntaje_inicial,
+                "requisitos_evaluados": len(comparacion.requisitos_evaluados),
+                "requisitos_cumplidos": sum(
+                    requisito.cumple is True
+                    for requisito in comparacion.requisitos_evaluados
+                ),
+                "requisitos_indeterminados": sum(
+                    requisito.cumple is None
+                    for requisito in comparacion.requisitos_evaluados
+                ),
+                "brechas": len(comparacion.brechas),
+            }
+            if comparacion is not None
+            else None
+        ),
         "llamadas_llm": llamadas_llm,
+    }
+
+
+def resumir_puntajes_por_caso(
+    casos: Sequence[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    resumen = []
+    for caso in casos:
+        puntajes = [
+            ejecucion["comparacion_t11"]["puntaje_preliminar"]
+            for ejecucion in caso["ejecuciones"]
+            if ejecucion["estado"] == "completado"
+            and ejecucion.get("comparacion_t11") is not None
+            and ejecucion["comparacion_t11"].get("puntaje_preliminar") is not None
+        ]
+        resumen.append(
+            {
+                "caso": caso["caso"],
+                "repeticiones_con_puntaje": len(puntajes),
+                "puntaje_promedio": (
+                    round(sum(puntajes) / len(puntajes), 2)
+                    if puntajes
+                    else None
+                ),
+                "puntaje_minimo": min(puntajes) if puntajes else None,
+                "puntaje_maximo": max(puntajes) if puntajes else None,
+            }
+        )
+    return resumen
+
+
+def construir_informe(
+    casos: list[dict[str, Any]],
+    repeticiones: int,
+) -> dict[str, Any]:
+    return {
+        "version": 3,
+        "generado_en_utc": datetime.now(timezone.utc).isoformat(),
+        "repeticiones_por_caso": repeticiones,
+        "datos": (
+            "Casos sintéticos. No se guardan CV ni respuestas crudas; "
+            "se registra proveedor, modelo, esquema y resultado por llamada."
+        ),
+        "puntaje_ats": None,
+        "puntaje_pendiente": (
+            "T11: falta validar la interpretación completa de RN09; los puntajes "
+            "por caso son preliminares, no ATS definitivos."
+        ),
+        "comparador_t11": {
+            "estado": "preliminar_no_validado",
+            "validacion_pendiente": "interpretación completa de RN09",
+            "por_caso": resumir_puntajes_por_caso(casos),
+        },
+        "casos": casos,
     }
 
 
@@ -190,18 +262,7 @@ async def ejecutar_evaluacion(
         )
         for caso in CASOS
     ]
-    return {
-        "version": 2,
-        "generado_en_utc": datetime.now(timezone.utc).isoformat(),
-        "repeticiones_por_caso": repeticiones,
-        "datos": (
-            "Casos sintéticos. No se guardan CV ni respuestas crudas; "
-            "se registra proveedor, modelo, esquema y resultado por llamada."
-        ),
-        "puntaje_ats": None,
-        "puntaje_pendiente": "T11: el comparador aún no está implementado.",
-        "casos": resultados,
-    }
+    return construir_informe(resultados, repeticiones)
 
 
 def main(argv: list[str] | None = None) -> int:

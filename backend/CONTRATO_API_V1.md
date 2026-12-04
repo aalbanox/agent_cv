@@ -1,7 +1,9 @@
 # Contrato de integración AgenteCV v1
 
-Estado: propuesta acordada por Valencia para revisión técnica de los responsables.
-Alcance: autenticación, adaptación persistida, decisiones y exportación. Este documento define el contrato; no implica que las rutas ya estén implementadas.
+Estado: contrato acordado e implementado localmente; el frontend consume los
+endpoints y su recorrido se verificó con respuestas simuladas. Falta la prueba
+conjunta contra el backend real, PostgreSQL y proveedores reales.
+Alcance: autenticación, adaptación persistida, decisiones y exportación.
 
 ## Reglas comunes
 
@@ -10,11 +12,20 @@ Alcance: autenticación, adaptación persistida, decisiones y exportación. Este
 - La API responde `404` tanto para recursos inexistentes como para recursos de otro usuario.
 - Los datos del CV solo se envían a los subagentes después de enmascararlos.
 - El archivo original y el mapa reversible se conservan asociados al propietario para permitir decisiones y exportación posterior. Deben cifrarse en reposo, no incluirse en logs y eliminarse al borrar la cuenta o el CV. Todo acceso remoto a la API debe usar TLS. La clave de cifrado se configura como secreto del backend, nunca en el frontend ni en Git.
-- El endpoint de compatibilidad `/api/adaptar` devuelve ahora un puntaje T11
-  preliminar basado en coincidencias literales (60 % requisitos obligatorios,
-  25 % deseables). El 15 % de nivel/formación sigue pendiente; no debe
-  presentarse como ATS definitivo. La API persistida v1 no expondrá puntaje
-  hasta validar RN09 completa.
+- El endpoint de compatibilidad `/api/adaptar` devuelve una comparación T11
+  preliminar: 60 % requisitos obligatorios, 25 % deseables, 7.5 %
+  nivel/experiencia y 7.5 % formación. Redistribuye el peso de categorías que
+  la oferta no solicita. Los niveles explícitos usan una rúbrica 100/50/0; si
+  falta evidencia verificable para comparar un criterio de nivel/formación, el
+  requisito y el puntaje final quedan nulos y se solicitan aclaraciones. El
+  resultado no es definitivo hasta validar RN09. La API persistida v1 no
+  expondrá puntaje hasta completar esa validación.
+- En `comparacion_inicial`, cada requisito incluye `dimension`, `puntaje`
+  (`0`, `50`, `100` o `null`) y `cumple` (`true`, `false` o `null`). Un valor
+  `null` significa que falta evidencia explícita o precisión en la oferta, no
+  que el requisito se incumplió. `preguntas_aclaratorias` enumera lo que falta
+  resolver; `puntaje_inicial` queda `null` mientras haya algún criterio
+  aplicable indeterminado.
 - No se extrae una oferta desde una URL en esta versión. El cliente envía `oferta_texto`.
 
 ## Autenticación
@@ -215,14 +226,26 @@ Después de comenzar SSE, el servidor conserva el HTTP `200` del stream y report
 
 - T08 y las migraciones `0002` y `0003` guardan el original y el mapa reversible
   cifrados, y añaden el nombre requerido para el perfil de usuario.
-- Aún falta guardar `motivo` y `razon_verificacion` por cambio para reconstruir
-  resultados persistidos.
+- La migración `0005` persiste el resultado estructurado, los motivos y razones
+  de verificación, además de conservar como `null` los requisitos indeterminados
+  de T11. La API v1 oculta los puntajes preliminares mientras RN09 siga pendiente.
+- La ruta de adaptación, las decisiones y la exportación están implementadas y
+  cubiertas con pruebas de API sobre SQLite y un pipeline simulado. El consumo
+  frontend se verificó en navegador con respuestas simuladas, sin llamadas a
+  proveedores LLM. No se ha validado todavía el flujo conjunto contra el backend
+  real, PostgreSQL ni proveedores LLM reales.
 - La clave se configura fuera de Git y nunca se devuelve a clientes. Definir su
   ciclo de rotación sigue pendiente.
 
 ## Compatibilidad y alcance pendiente
 
 - `POST /api/adaptar` permanece temporalmente como contrato JSON sin persistencia para pruebas o compatibilidad. La interfaz nueva consume `/api/v1/adaptaciones`.
-- T05 implementa registro/login JWT, validación de roles, invitaciones obligatorias y autenticación de las rutas activas. `POST /admin/invitaciones` permite a administradores crear códigos; consultar/revocar invitaciones y borrar cuenta siguen pendientes.
-- T11 está integrado de forma preliminar en `/api/adaptar`; la regla de nivel/formación y su validación según RN09 siguen pendientes. Los endpoints de decisiones/exportación y el flujo de adaptación persistido también siguen pendientes.
+- T05 implementa registro/login JWT, validación de roles, invitaciones obligatorias y autenticación de las rutas activas. Los administradores pueden crear, consultar y revocar invitaciones; la cuenta autenticada puede eliminarse con `DELETE /api/v1/auth/cuenta`.
+- T11 está integrado de forma preliminar en `/api/adaptar`, con ponderación y
+  tratamiento de evidencia ausente definidos y probados; falta validar la
+  interpretación completa de RN09 antes de publicar un puntaje definitivo. La
+  API persistida v1 no expone los puntajes preliminares.
+- Falta ejecutar la interfaz conectada al flujo persistido real y validar las
+  migraciones y decisiones/exportación en PostgreSQL y con el pipeline/proveedores
+  reales.
 - Los responsables revisan este contrato antes de modificar sus módulos: Diego Alejandro Cruz Arce (auth/API/decisiones), Rodrigo Adrián Nuñez Inga (parser/exportación/persistencia), Gonzalo Mario Centeno Alanocca (SSE/orquestación) y Albano Arévalo Gatty (consumo frontend). Victor Manuel Valencia Gomez mantiene el contrato y coordina las pruebas de integración.

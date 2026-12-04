@@ -6,9 +6,11 @@ import pytest
 from evaluacion_llm import (
     CASOS,
     REPETICIONES_POR_CASO,
+    construir_informe,
     evaluar_caso,
     resumir_llamadas_llm,
     resumir_ejecucion,
+    resumir_puntajes_por_caso,
 )
 from agente_cv.adapters.llm_adapter import ProviderAttempt
 
@@ -29,6 +31,15 @@ def test_resumen_mide_niveles_y_reintentos_sin_incluir_textos():
         total_propuestos=1,
         total_bloqueados=1,
         total_reintentos=2,
+        comparacion_inicial=SimpleNamespace(
+            requisitos_evaluados=[
+                SimpleNamespace(cumple=True),
+                SimpleNamespace(cumple=False),
+                SimpleNamespace(cumple=None),
+            ],
+            brechas=[SimpleNamespace(requisito_faltante="Docker")],
+        ),
+        puntaje_inicial=60,
     )
 
     resumen = resumir_ejecucion(
@@ -45,7 +56,101 @@ def test_resumen_mide_niveles_y_reintentos_sin_incluir_textos():
         "cambios_bloqueados": 1,
         "reintentos": 2,
         "niveles_fidelidad": {"0": 1, "1": 0, "2": 1, "3": 0},
+        "comparacion_t11": {
+            "puntaje_preliminar": 60,
+            "requisitos_evaluados": 3,
+            "requisitos_cumplidos": 1,
+            "requisitos_indeterminados": 1,
+            "brechas": 1,
+        },
         "llamadas_llm": [],
+    }
+
+
+def test_resumen_puntajes_por_caso_ignora_errores_y_conserva_cero():
+    resumen = resumir_puntajes_por_caso(
+        [
+            {
+                "caso": "caso-con-puntajes",
+                "ejecuciones": [
+                    {
+                        "estado": "completado",
+                        "comparacion_t11": {"puntaje_preliminar": 0},
+                    },
+                    {
+                        "estado": "completado",
+                        "comparacion_t11": {"puntaje_preliminar": 80},
+                    },
+                    {
+                        "estado": "error",
+                        "comparacion_t11": {"puntaje_preliminar": 100},
+                    },
+                    {"estado": "completado", "comparacion_t11": None},
+                ],
+            },
+            {
+                "caso": "caso-sin-puntajes",
+                "ejecuciones": [
+                    {"estado": "error", "comparacion_t11": None},
+                ],
+            },
+        ]
+    )
+
+    assert resumen == [
+        {
+            "caso": "caso-con-puntajes",
+            "repeticiones_con_puntaje": 2,
+            "puntaje_promedio": 40.0,
+            "puntaje_minimo": 0,
+            "puntaje_maximo": 80,
+        },
+        {
+            "caso": "caso-sin-puntajes",
+            "repeticiones_con_puntaje": 0,
+            "puntaje_promedio": None,
+            "puntaje_minimo": None,
+            "puntaje_maximo": None,
+        },
+    ]
+
+
+def test_informe_version_3_expone_puntajes_preliminares_sin_ats_definitivo():
+    casos = [
+        {
+            "caso": "caso-sintetico",
+            "ejecuciones": [
+                {
+                    "estado": "completado",
+                    "comparacion_t11": {
+                        "puntaje_preliminar": 60,
+                        "requisitos_evaluados": 2,
+                        "requisitos_cumplidos": 1,
+                        "brechas": 1,
+                    },
+                },
+                {"estado": "error", "tipo_error": "RuntimeError"},
+            ],
+        }
+    ]
+
+    informe = construir_informe(casos, repeticiones=2)
+
+    assert informe["version"] == 3
+    assert informe["puntaje_ats"] is None
+    assert informe["casos"] == casos
+    assert informe["comparador_t11"] == {
+        "estado": "preliminar_no_validado",
+        "validacion_pendiente": "interpretación completa de RN09",
+        "por_caso": [
+            {
+                "caso": "caso-sintetico",
+                "repeticiones_con_puntaje": 1,
+                "puntaje_promedio": 60.0,
+                "puntaje_minimo": 60,
+                "puntaje_maximo": 60,
+            }
+        ],
     }
 
 
@@ -140,6 +245,11 @@ def test_evaluar_caso_respeta_el_limite_de_repeticiones():
                 total_propuestos=0,
                 total_bloqueados=0,
                 total_reintentos=0,
+                comparacion_inicial=SimpleNamespace(
+                    requisitos_evaluados=[],
+                    brechas=[],
+                ),
+                puntaje_inicial=0,
             )
 
     pipeline = PipelineFalso()

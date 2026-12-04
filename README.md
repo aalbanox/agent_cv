@@ -5,10 +5,12 @@ oferta y el CV, propone cambios con trazabilidad hacia el texto original y verif
 la fidelidad de cada propuesta. El objetivo es no añadir experiencia, habilidades,
 métricas ni datos que la persona no haya proporcionado.
 
-> **Estado del repositorio:** `Valencia` integra T08, autenticación T05 y el
-> comparador inicial T11.
-> La conexión completa entre frontend y backend y el despliegue siguen pendientes.
-> Las sugerencias generadas por modelos requieren revisión humana.
+> **Estado del repositorio:** `Valencia` integra T05, T08 y el flujo backend
+> persistido de T14 (carga, SSE, decisiones y exportación). El frontend consume
+> ese contrato y su recorrido se validó en navegador con respuestas simuladas.
+> T11 sigue siendo preliminar hasta validar RN09; la ejecución conjunta con el
+> backend real, PostgreSQL y el despliegue siguen pendientes. Las sugerencias
+> requieren revisión humana.
 
 ## Estructura
 
@@ -75,9 +77,15 @@ garantía de anonimización; puede dejar datos personales sin detectar. El endpo
 - T08 define `POST /api/v1/cvs`, `GET /api/v1/cvs`, `GET /api/v1/cvs/{cv_id}` y
   `DELETE /api/v1/cvs/{cv_id}` para gestionar CV. Requieren Bearer JWT y limitan
   el acceso al propietario.
+- T14 añade `POST /api/v1/adaptaciones` (archivo PDF/DOCX y progreso SSE),
+  `GET /api/v1/adaptaciones/{adaptacion_id}`, `PATCH` para aprobar o rechazar
+  cada cambio y `POST /api/v1/adaptaciones/{adaptacion_id}/exportar` (PDF/DOCX).
+  Los recursos se aíslan por propietario; la API oculta los puntajes mientras
+  RN09 no esté validada.
 - T05 añade `POST /api/v1/auth/registro`, `POST /api/v1/auth/login` y
   `GET /api/v1/auth/me`. El registro requiere código de invitación vigente.
-  `POST /admin/invitaciones` permite a administradores crear códigos.
+  Los administradores pueden crear, consultar y revocar códigos; la cuenta
+  autenticada puede eliminarse con `DELETE /api/v1/auth/cuenta`.
 
 `/api/adaptar` aplica un límite en memoria de 10 solicitudes por minuto y
 dirección IP. Requiere autenticación JWT. Si `API_ACCESS_TOKEN` está configurado,
@@ -85,23 +93,25 @@ también exige el encabezado `X-API-Access-Token`; este secreto compartido no
 sustituye la identidad del usuario. El límite en memoria tampoco coordina varias
 instancias del servicio.
 
-`/api/adaptar` no persiste el resultado ni decisiones, y todavía no está conectado
-al flujo de carga del frontend. El contrato de `backend/CONTRATO_API_V1.md` describe
-funcionalidades acordadas; no todas las rutas del contrato están implementadas.
+`/api/adaptar` permanece como compatibilidad sin persistencia. El flujo v1
+persistido está cubierto con pruebas de API sobre SQLite y un pipeline simulado.
+El recorrido frontend se probó en navegador con respuestas simuladas, pero aún
+no se ha ejecutado contra el backend real ni validado con PostgreSQL o proveedores
+reales. El contrato está en `backend/CONTRATO_API_V1.md`.
 
 ### Datos y documentos
 
-Hay modelos SQLAlchemy, repositorio, parser PDF/DOCX, exportador PDF/DOCX y una
-migración Alembic inicial. T08 añade rutas para cargar, listar, consultar y borrar
+Hay modelos SQLAlchemy, repositorio, parser PDF/DOCX, exportador PDF/DOCX y
+migraciones Alembic. T08 añade rutas para cargar, listar, consultar y borrar
 CV PDF/DOCX, con extracción de texto, enmascaramiento y almacenamiento del archivo
 original y del mapa reversible cifrados con Fernet. La ruta de análisis puede usar
 el texto enmascarado; la restauración del mapa se reserva para exportación.
 
-T05 conecta autenticación con JWT y protege `/api/adaptar` y las rutas T08.
-`RegexMasker` está conectado, pero sus patrones son una protección parcial, no
-una garantía de anonimización. La base de datos no está integrada todavía con el
-flujo de adaptación `/api/adaptar`, y la carga del frontend sigue siendo una
-demostración.
+T05 conecta autenticación con JWT y protege `/api/adaptar`, las rutas T08 y el
+flujo T14. `RegexMasker` está conectado, pero sus patrones son una protección
+parcial, no una garantía de anonimización. El frontend envía el archivo y la
+oferta al flujo persistido y presenta el progreso, la revisión y la exportación;
+la integración con el servidor real aún requiere una prueba conjunta.
 
 No se ha verificado PostgreSQL en vivo, Neon, Render ni Cloudflare Pages. La
 migración `0002` cifra archivos originales existentes y requiere `CV_MASK_KEY`
@@ -168,9 +178,10 @@ Genera también `JWT_SECRET_KEY` con un valor aleatorio y privado:
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-No uses el valor de ejemplo ni subas estas claves al repositorio. Para conectar
-la autenticación del frontend, configura `VITE_API_URL` y
-`VITE_AUTH_ENDPOINT_READY=true` en el entorno de Vite.
+No uses el valor de ejemplo ni subas estas claves al repositorio. En desarrollo,
+el frontend conecta por defecto con `http://127.0.0.1:8000`. Si la API escucha en
+otra dirección, configura `VITE_API_URL` en el entorno de Vite. El login y el
+registro usan la API, sin sesiones de demostración.
 
 Después inicia la API desde `backend/`:
 
@@ -181,6 +192,23 @@ python main.py
 
 La API escucha por defecto en `http://127.0.0.1:8000`. Si no hay proveedor LLM
 configurado, las llamadas a `/api/adaptar` no podrán generar resultados.
+
+### PostgreSQL local con Docker Compose
+
+Desde la raíz, crea `.env` a partir de `compose.env.example`, reemplaza los
+valores de ejemplo y configura claves privadas para `CV_MASK_KEY` y
+`JWT_SECRET_KEY`. La clave Fernet puede generarse desde el entorno virtual del
+backend con el comando anterior. Con Docker Desktop activo:
+
+```powershell
+docker compose config --quiet
+docker compose up --build
+```
+
+Compose inicia PostgreSQL y la API; la API ejecuta las migraciones al arrancar.
+La configuración se validó con `docker compose config --quiet`, pero la
+ejecución de contenedores y la conexión a PostgreSQL siguen pendientes de
+verificación en un entorno con Docker disponible.
 
 ### Frontend
 
@@ -217,6 +245,10 @@ prompts ni respuestas crudas. Una prueba directa separada pidió diez palabras a
 Gemini `gemini-3.5-flash-lite` y recibió nueve; esa prueba no cuenta como repetición
 del pipeline. El informe se generó antes de integrar T11 y conserva el puntaje
 ATS como `null`; el comparador actual ofrece únicamente un resultado preliminar.
+El evaluador ahora genera informes versión 3: registra por repetición el puntaje
+preliminar, requisitos cumplidos e indeterminados y brechas, y agrega promedio,
+mínimo y máximo por caso. Mantiene `puntaje_ats: null` hasta validar RN09; no se
+regeneró el informe histórico ni se hicieron nuevas llamadas externas.
 
 ## Pruebas y verificaciones
 
@@ -236,28 +268,30 @@ npm run build
 npm run lint
 ```
 
-La suite local pasó 94 pruebas en Python 3.14; `compileall`, `npm run build` y
-`npm run lint` también terminaron correctamente. Quedaron tres advertencias de
-deprecación en dependencias. Las pruebas automáticas usan dobles simulados para
-el LLM; dos pruebas de integración recorren `/api/adaptar`, el pipeline real y
-los eventos SSE en escenarios de éxito y error, sin llamadas externas. La
-evaluación real usó casos sintéticos y encontró respuestas HTTP 429 en Gemini,
-con respaldo exitoso de Groq; no valida estabilidad general, PostgreSQL ni
-despliegue. Python 3.12 sigue siendo la versión objetivo pendiente de validar.
+La suite local pasó 120 pruebas en Python 3.14 y `compileall` terminó
+correctamente; `docker compose config --quiet` valida la configuración Compose.
+El lint y el build frontend pasan. El recorrido en navegador con respuestas
+simuladas cubrió login, carga, SSE, consulta, decisión y descarga PDF/DOCX, sin
+errores de consola. No prueba la conexión con el backend real. Quedaron tres
+advertencias de deprecación en dependencias. Las pruebas de backend usan dobles
+para el LLM; recorren `/api/adaptar` y T14 sin llamadas externas. La evaluación
+real usó casos sintéticos y encontró
+respuestas HTTP 429 en Gemini, con respaldo exitoso de Groq; no valida
+estabilidad general, PostgreSQL ni despliegue. Python 3.12 sigue pendiente.
 
 ## Estado de integración y pendientes
 
-- **Backend disponible:** análisis, reescritura y verificación sobre texto por
-  `/api/adaptar`, eventos SSE, adaptador Gemini/Groq y enmascaramiento regex.
+- **Backend disponible:** análisis, reescritura y verificación por `/api/adaptar`
+  y por T14 con archivo, eventos SSE, persistencia, decisiones y exportación;
+  adaptador Gemini/Groq y enmascaramiento regex.
   T05 implementa registro/login JWT, validación de invitaciones, `/me` y control
   de identidad/roles. El registro requiere código de invitación; un administrador
-  puede crear códigos con `POST /admin/invitaciones`.
-- **Frontend en modo de demostración:** el registro e inicio de sesión generan
-  sesiones locales cuando no está activada una API de autenticación. La pantalla
-  de carga no extrae ni envía el archivo; el progreso y las propuestas son
-  sintéticos. Los puntajes y métricas de ejemplo (por ejemplo, 92/100) no son
-  mediciones reales. La aprobación se guarda en `sessionStorage` y la descarga
-  actual es texto, no un CV PDF/DOCX exportado por el backend.
+  puede crear, listar y revocar códigos desde `/admin/invitaciones`.
+- **Frontend integrado, pendiente de prueba con servidor real:** autenticación,
+  carga multipart, progreso SSE, consulta de la propuesta, decisiones y
+  exportación PDF/DOCX usan los endpoints v1. El recorrido pasó en navegador con
+  respuestas simuladas; falta ejecutarlo conectado al backend local. No se
+  muestran puntajes ATS mientras RN09 siga pendiente.
 - **Rutas de interfaz pendientes:** los enlaces de recuperación, privacidad y
   términos no están registrados en `App.jsx`.
 - **T08 integrado desde Nuñez:** incluye carga, listado, consulta y borrado de CV,
@@ -267,48 +301,60 @@ despliegue. Python 3.12 sigue siendo la versión objetivo pendiente de validar.
 - **Privacidad pendiente:** el enmascaramiento regex no detecta toda PII. Aunque
   las rutas autentican y aíslan por propietario, no se debe cargar CV reales en
   producción hasta validar PostgreSQL, gestión de claves, TLS y despliegue.
-- **T05 parcialmente integrado:** registro, login, JWT, autenticación de rutas y
-  creación de códigos de invitación por administradores están implementados.
-  Faltan consultar/revocar códigos y el endpoint acordado de eliminación de
-  cuenta.
-- **Integración pendiente:** conectar extracción/carga de CV, SSE, resultados,
-  decisiones y exportación real entre interfaz y backend. La ruta SSE del backend
-  se prueba junto con el pipeline usando un LLM simulado; también se verifican
-  CORS desde `127.0.0.1:5173`, token, rate limit y validación de entrada. La
-  interfaz todavía no consume ese endpoint. El contrato v1 no implica que esos
-  endpoints existan.
-- **T11 parcialmente integrado:** `RuleComparator` compara requisitos, evidencia
-  y brechas en el pipeline. Su puntaje reparte 60 % a requisitos obligatorios y
-  25 % a deseables; el 15 % de nivel/formación sigue sin definirse. No presentar
-  este puntaje parcial como ATS definitivo.
+- **T05 backend integrado:** registro, login, JWT, autenticación de rutas,
+  creación/listado/revocación de invitaciones y eliminación de cuenta están
+  implementados y cubiertos localmente.
+- **T14 backend integrado localmente:** archivo, SSE, persistencia, decisiones y
+  exportación están probados con SQLite y un pipeline simulado. La interfaz
+  consume el contrato y pasó el recorrido con mocks; falta validar el flujo
+  conjunto contra el backend local, PostgreSQL y proveedores reales. CORS permite
+  `PATCH`.
+- **T11 integrado, pendiente de validación:** `RuleComparator` compara requisitos,
+  evidencia y brechas en el pipeline. Pondera 60 % requisitos obligatorios,
+  25 % deseables, 7.5 % nivel/experiencia y 7.5 % formación; redistribuye los
+  pesos de categorías que la oferta no solicita. Usa una rúbrica 100/50/0 para
+  niveles explícitos. Si falta evidencia verificable del CV para un criterio de
+  nivel/formación, deja `cumple` y el puntaje final en `null` y pide aclaración.
+  La puntuación continúa siendo preliminar hasta revisar RN09.
 - **Evaluación pendiente:** se completaron las tres repeticiones de cada caso de
   T26 y se registró la procedencia de las llamadas. Gemini devolvió HTTP 429 en
   13 intentos y Groq completó esos respaldos. El informe T26 mantiene el puntaje
   ATS como `null` porque es anterior a T11; no se repitieron llamadas LLM.
-  Falta validar RN09 completa y la prueba de extremo a extremo frontend/backend,
+  Falta validar RN09 completa y la prueba de extremo a extremo con backend real,
   además de PostgreSQL real, CI, Docker y despliegue.
 - **Auditoría de interfaz:** la revisión visual detectó ocho hallazgos sin corregir.
   Los cambios de UI esperan aprobación por número. Consulta
   [la auditoría](anti-slop/audit-001-2026-12-01.md).
 
-No hay un `docker-compose` ni una configuración CI versionada en el repositorio
-revisado. No se ha desplegado el sistema en producción. No usar la experiencia
-actual como un servicio de producción ni cargar CV reales hasta validar los
-controles de autenticación, privacidad, almacenamiento y despliegue.
+`backend/Dockerfile`, `compose.yaml` y `.github/workflows/backend.yml` están
+versionados, pero no se pudieron validar localmente porque Docker Desktop no
+estaba disponible. No se ha desplegado el sistema en producción. No usar la
+experiencia actual como un servicio de producción ni cargar CV reales hasta
+validar los controles de autenticación, privacidad, almacenamiento y despliegue.
 
 ## Comparador ATS (T11)
 
 El módulo `RuleComparator` realiza una comparación determinista entre el CV
 analizado y los requisitos de una oferta laboral, y se ejecuta en el pipeline.
 
-Actualmente contempla:
-- Requisitos obligatorios: ponderación del 60 %.
-- Requisitos deseables: ponderación del 25 %.
-- Nivel y formación: ponderación del 15 %, pendiente de definir y validar con el equipo.
+Pondera requisitos obligatorios (60 %), deseables (25 %), nivel/experiencia
+(7.5 %) y formación (7.5 %). Solo participan las categorías que la oferta
+incluye; los pesos activos se normalizan para sumar 100 %. Los requisitos
+genéricos se comparan por coincidencia literal con límites de palabra.
 
-El comparador está integrado inicialmente en `AdaptationPipelineService` y cuenta con pruebas unitarias.
+Para nivel/experiencia y formación, la rúbrica asigna 100 si el CV cumple o
+supera el nivel, 50 si está un nivel por debajo y 0 si está dos o más niveles
+por debajo. Para años de experiencia, un año menos recibe 50; una diferencia
+mayor recibe 0. La clasificación usa únicamente niveles reconocidos de forma
+explícita. Si la oferta no permite identificar un nivel o el CV no aporta
+evidencia explícita suficiente, el requisito queda indeterminado (`cumple` y
+`puntaje` nulos), se formula una pregunta aclaratoria y el puntaje final queda
+nulo hasta resolverla.
 
-**Pendiente:** definir la metodología del 15 % correspondiente a nivel y formación para completar la regla RN09. Hasta validar este criterio, el resultado no debe presentarse como un puntaje ATS definitivo sobre 100.
+El comparador está integrado en `AdaptationPipelineService` y tiene pruebas
+unitarias de puntuación, redistribución, niveles y evidencia ausente. El
+resultado sigue siendo preliminar hasta que el equipo valide la interpretación
+completa de RN09; no debe presentarse todavía como un puntaje ATS definitivo.
 
 ## Ramas
 

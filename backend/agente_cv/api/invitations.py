@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -53,3 +54,46 @@ def crear_invitacion(
         )
 
     return invitacion
+
+
+@router.get(
+    "/invitaciones",
+    response_model=list[InvitationResponse],
+)
+def listar_invitaciones(
+    db: Session = Depends(get_db),
+    administrador=Depends(require_role("administrador")),
+):
+    """Lista códigos de invitación. Solo para administradores."""
+
+    return db.scalars(
+        select(CodigoInvitacion).order_by(
+            CodigoInvitacion.vencimiento,
+            CodigoInvitacion.codigo,
+        )
+    ).all()
+
+
+@router.delete(
+    "/invitaciones/{codigo}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def revocar_invitacion(
+    codigo: str,
+    db: Session = Depends(get_db),
+    administrador=Depends(require_role("administrador")),
+) -> Response:
+    """Revoca un código sin borrar su historial de uso."""
+
+    invitacion = db.get(CodigoInvitacion, codigo)
+    if invitacion is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Código de invitación no encontrado.",
+        )
+
+    if not invitacion.revocada:
+        invitacion.revocada = True
+        db.commit()
+
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

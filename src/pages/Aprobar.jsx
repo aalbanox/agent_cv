@@ -1,148 +1,171 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import {
+  consultarAdaptacion,
+  decidirCambio,
+  exportarAdaptacion,
+} from '../services/cvService';
+import { cerrarSesion } from '../services/authService';
+import { safeGetStoredUser } from '../utils/storage';
 import './Aprobar.css';
 
-const leerDatosSesion = () => {
-  const trabajoGuardado = sessionStorage.getItem('trabajoActual');
-  const resultadoGuardado = sessionStorage.getItem('resultadoOptimizacion');
-  if (!trabajoGuardado || !resultadoGuardado) return null;
+const isFinalState = (estado) => ['aprobado', 'rechazado', 'bloqueado'].includes(estado);
+const canApprove = (cambio) =>
+  cambio.estado !== 'bloqueado' &&
+  typeof cambio.nivelFidelidad === 'number' &&
+  cambio.nivelFidelidad <= 1 &&
+  Boolean(cambio.fuente.trim());
 
-  try {
-    const trabajo = JSON.parse(trabajoGuardado);
-    const resultado = JSON.parse(resultadoGuardado);
-    const sugerenciasValidas = Array.isArray(resultado?.sugerencias) &&
-      resultado.sugerencias.every((sugerencia) =>
-        sugerencia &&
-        typeof sugerencia.id === 'string' &&
-        typeof sugerencia.seccion === 'string' &&
-        typeof sugerencia.original === 'string' &&
-        typeof sugerencia.optimizado === 'string' &&
-        typeof sugerencia.motivo === 'string'
-      );
-
-    if (
-      typeof trabajo?.nombreArchivo !== 'string' ||
-      typeof resultado?.puestoDetectado !== 'string' ||
-      typeof resultado?.puntajeATS !== 'number' ||
-      !sugerenciasValidas
-    ) {
-      return null;
-    }
-
-    return {
-      trabajo,
-      resultado: {
-        ...resultado,
-        sugerencias: resultado.sugerencias.map((sugerencia) => ({
-          ...sugerencia,
-          estado: ['aceptado', 'descartado'].includes(sugerencia.estado)
-            ? sugerencia.estado
-            : 'pendiente'
-        }))
-      }
-    };
-  } catch {
-    return null;
-  }
+const getStateLabel = (cambio) => {
+  if (cambio.estado === 'aprobado') return 'Cambio aceptado';
+  if (cambio.estado === 'rechazado') return 'Cambio descartado';
+  if (cambio.estado === 'bloqueado' || !canApprove(cambio)) return 'No se puede aprobar';
+  return 'Pendiente de revisión';
 };
+
+const cleanFilename = (name, formato) =>
+  name.replace(/[<>:"/\\|?*]+/g, '-').trim() || `cv-optimizado.${formato}`;
 
 export default function Aprobar() {
   const navigate = useNavigate();
-  const usuario = JSON.parse(localStorage.getItem('usuario') || '{}');
-  const [datos] = useState(leerDatosSesion);
-  const [sugerencias, setSugerencias] = useState(
-    () => datos?.resultado.sugerencias || []
-  );
-  const [descargaExitosa, setDescargaExitosa] = useState(false);
-  const [errorDescarga, setErrorDescarga] = useState('');
-
-  useEffect(() => {
-    if (!datos) {
-      navigate('/subir-cv', { replace: true });
+  const location = useLocation();
+  const usuario = safeGetStoredUser();
+  const [adaptacionId] = useState(() => {
+    if (typeof location.state?.adaptacionId === 'string') return location.state.adaptacionId;
+    try {
+      return sessionStorage.getItem('adaptacionActualId') || '';
+    } catch {
+      return '';
     }
-  }, [datos, navigate]);
+  });
+  const [adaptacion, setAdaptacion] = useState(null);
+  const [cambios, setCambios] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [pendingChangeIds, setPendingChangeIds] = useState([]);
+  const [isAcceptingAll, setIsAcceptingAll] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const [formato, setFormato] = useState('pdf');
+  const [isExporting, setIsExporting] = useState(false);
+  const [errorExportacion, setErrorExportacion] = useState('');
+  const [exportacionExitosa, setExportacionExitosa] = useState(false);
 
   useEffect(() => {
-    if (!datos) return;
-    sessionStorage.setItem(
-      'resultadoOptimizacion',
-      JSON.stringify({ ...datos.resultado, sugerencias })
-    );
-  }, [datos, sugerencias]);
+    if (!adaptacionId) {
+      navigate('/subir-cv', { replace: true });
+      return undefined;
+    }
 
-  const cambiarEstado = (id, estado) => {
-    setDescargaExitosa(false);
-    setSugerencias((actuales) =>
-      actuales.map((sugerencia) =>
-        sugerencia.id === id ? { ...sugerencia, estado } : sugerencia
-      )
-    );
+    const controller = new AbortController();
+
+    consultarAdaptacion(adaptacionId, controller.signal)
+      .then((result) => {
+        setAdaptacion(result);
+        setCambios(result.cambios);
+      })
+      .catch((error) => {
+        if (error?.name !== 'AbortError') {
+          setLoadError(error?.message || 'No se pudo cargar la propuesta.');
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setIsLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [adaptacionId, navigate, loadAttempt]);
+
+  const handleLogout = () => {
+    cerrarSesion();
+    navigate('/login', { replace: true });
   };
 
-  const aceptarTodas = () => {
-    setDescargaExitosa(false);
-    setSugerencias((actuales) =>
-      actuales.map((sugerencia) => ({ ...sugerencia, estado: 'aceptado' }))
+  const retryLoad = () => {
+    setIsLoading(true);
+    setLoadError('');
+    setLoadAttempt((attempt) => attempt + 1);
+  };
+
+  const persistirDecision = async (cambioId, estado) => {
+    setPendingChangeIds((current) => [...new Set([...current, cambioId])]);
+    try {
+      const updated = await decidirCambio(adaptacionId, cambioId, estado);
+      setCambios((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      setExportacionExitosa(false);
+      setErrorExportacion('');
+    } finally {
+      setPendingChangeIds((current) => current.filter((id) => id !== cambioId));
+    }
+  };
+
+  const handleDecision = async (cambioId, estado) => {
+    setActionError('');
+    try {
+      await persistirDecision(cambioId, estado);
+    } catch (error) {
+      setActionError(error?.message || 'No se pudo guardar la decisión.');
+    }
+  };
+
+  const aceptarTodas = async () => {
+    setActionError('');
+    setIsAcceptingAll(true);
+    const porAprobar = cambios.filter(
+      (cambio) => cambio.estado !== 'aprobado' && canApprove(cambio),
     );
+
+    try {
+      for (const cambio of porAprobar) {
+        await persistirDecision(cambio.id, 'aprobado');
+      }
+    } catch (error) {
+      setActionError(error?.message || 'No se pudieron guardar todas las decisiones.');
+    } finally {
+      setIsAcceptingAll(false);
+    }
   };
 
   const handleNewCV = () => {
-    sessionStorage.clear();
+    try {
+      sessionStorage.removeItem('adaptacionActualId');
+    } catch {
+      setActionError('No se pudo limpiar el identificador de la propuesta anterior.');
+    }
     navigate('/subir-cv');
   };
 
-  const handleDownload = () => {
-    if (!datos) return;
+  const handleExport = async () => {
+    setErrorExportacion('');
+    setExportacionExitosa(false);
+    setIsExporting(true);
 
-    const aprobadas = sugerencias.filter((sugerencia) => sugerencia.estado === 'aceptado');
-    const contenido = [
-      'AgenteCV — CV optimizado',
-      `Puesto objetivo: ${datos.resultado.puestoDetectado}`,
-      `Archivo original: ${datos.trabajo.nombreArchivo}`,
-      `Compatibilidad ATS: ${datos.resultado.puntajeATS} / 100`,
-      '',
-      `MEJORAS APROBADAS (${aprobadas.length})`,
-      ...aprobadas.flatMap((sugerencia, index) => [
-        '',
-        `${index + 1}. ${sugerencia.seccion}`,
-        `Versión optimizada: ${sugerencia.optimizado}`,
-        `Motivo: ${sugerencia.motivo}`
-      ])
-    ].join('\n');
-
-    let downloadUrl = '';
-    let link;
     try {
-      const blob = new Blob([contenido], { type: 'text/plain;charset=utf-8' });
-      downloadUrl = URL.createObjectURL(blob);
-      link = document.createElement('a');
-      const nombreBase = datos.trabajo.nombreArchivo
-        .replace(/\.[^.]+$/, '')
-        .replace(/[<>:"/\\|?*]+/g, '-')
-        .trim() || 'cv';
+      const { blob, nombreArchivo } = await exportarAdaptacion(adaptacionId, formato);
+      const downloadUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
       link.href = downloadUrl;
-      link.download = `${nombreBase}-optimizado.txt`;
+      link.download = cleanFilename(nombreArchivo, formato);
       document.body.appendChild(link);
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 0);
-      setErrorDescarga('');
-      setDescargaExitosa(true);
-    } catch {
-      if (link) link.remove();
-      if (downloadUrl) URL.revokeObjectURL(downloadUrl);
-      setDescargaExitosa(false);
-      setErrorDescarga('No se pudo generar la descarga. Inténtalo de nuevo.');
+      setExportacionExitosa(true);
+    } catch (error) {
+      setErrorExportacion(error?.message || 'No se pudo exportar la propuesta.');
+    } finally {
+      setIsExporting(false);
     }
   };
 
-  const aprobadas = sugerencias.filter((sugerencia) => sugerencia.estado === 'aceptado').length;
-  const totalSugerencias = sugerencias.length;
-
-  const handleLogout = () => {
-    localStorage.clear();
-    navigate('/login', { replace: true });
-  };
+  const aprobados = cambios.filter((cambio) => cambio.estado === 'aprobado').length;
+  const porDecidir = cambios.some((cambio) => !isFinalState(cambio.estado));
+  const puedeExportar = cambios.length > 0 && !porDecidir && aprobados > 0;
+  const pendientesAprobables = cambios.some(
+    (cambio) => cambio.estado !== 'aprobado' && canApprove(cambio),
+  );
 
   return (
     <div className="aprobar-page">
@@ -178,105 +201,173 @@ export default function Aprobar() {
 
       <main className="aprobar-main">
         <section className="aprobar-intro" aria-labelledby="aprobar-title">
-          <span className="aprobar-eyebrow">Revisión final · CU05, CU06</span>
+          <span className="aprobar-eyebrow">Revisión de la propuesta</span>
           <div className="aprobar-heading-row">
             <div>
-              <h1 id="aprobar-title">{datos?.resultado.puestoDetectado || 'Tu propuesta optimizada'}</h1>
+              <h1 id="aprobar-title">
+                {adaptacion?.puesto || 'Cambios propuestos para tu CV'}
+              </h1>
               <p className="aprobar-file-name">
-                Propuesta basada en <strong>{datos?.trabajo.nombreArchivo || 'tu currículum'}</strong>
+                {adaptacion
+                  ? <>Propuesta basada en <strong>{adaptacion.nombreArchivo}</strong></>
+                  : 'Carga una propuesta para revisar sus cambios.'}
               </p>
             </div>
-            <div className="aprobar-score" aria-label={`Compatibilidad ATS: ${datos?.resultado.puntajeATS || 0} de 100`}>
-              <span className="aprobar-score-value">{datos?.resultado.puntajeATS ?? 0}</span>
-              <span className="aprobar-score-total">/ 100</span>
-              <span className="aprobar-score-label">Compatibilidad ATS</span>
-            </div>
           </div>
-          <div className="aprobar-overview">
-            <p aria-live="polite">
-              <strong>{aprobadas} de {totalSugerencias}</strong> mejoras aplicadas
-            </p>
-            <button
-              type="button"
-              className="aprobar-accept-all"
-              onClick={aceptarTodas}
-              disabled={totalSugerencias === 0 || aprobadas === totalSugerencias}
-            >
-              Aceptar todas
+
+          {!isLoading && !loadError && adaptacion && (
+            <div className="aprobar-overview">
+              <p aria-live="polite">
+                <strong>{aprobados} de {cambios.length}</strong> cambios aprobados
+              </p>
+              <button
+                type="button"
+                className="aprobar-accept-all"
+                onClick={aceptarTodas}
+                disabled={!pendientesAprobables || isAcceptingAll || pendingChangeIds.length > 0}
+              >
+                {isAcceptingAll ? 'Guardando...' : 'Aceptar cambios aprobables'}
+              </button>
+            </div>
+          )}
+        </section>
+
+        {isLoading && (
+          <p className="aprobar-feedback" role="status">Cargando la propuesta guardada...</p>
+        )}
+
+        {loadError && (
+          <div className="aprobar-feedback aprobar-feedback--error" role="alert">
+            <p>{loadError}</p>
+            <button type="button" onClick={retryLoad}>
+              Reintentar carga
             </button>
           </div>
-        </section>
+        )}
 
-        <section className="aprobar-suggestions" aria-label="Sugerencias de mejora">
-          {sugerencias.map((sugerencia) => (
-            <article
-              className={`aprobar-card aprobar-card--${sugerencia.estado}`}
-              key={sugerencia.id}
-            >
-              <header className="aprobar-card-header">
-                <span className="aprobar-section-label">{sugerencia.seccion}</span>
-                <span className={`aprobar-state aprobar-state--${sugerencia.estado}`}>
-                  {sugerencia.estado === 'aceptado'
-                    ? 'Cambio aceptado'
-                    : sugerencia.estado === 'descartado'
-                      ? 'Cambio descartado'
-                      : 'Pendiente de revisión'}
-                </span>
-              </header>
+        {!isLoading && !loadError && actionError && (
+          <p className="aprobar-feedback aprobar-feedback--error" role="alert">{actionError}</p>
+        )}
 
-              <div className="aprobar-comparison">
-                <div className="aprobar-version">
-                  <span className="aprobar-version-label">Texto original</span>
-                  <p className="aprobar-original">{sugerencia.original}</p>
-                </div>
-                <div className="aprobar-version aprobar-version--optimized">
-                  <span className="aprobar-version-label">Versión optimizada</span>
-                  <p className="aprobar-optimized">{sugerencia.optimizado}</p>
-                </div>
-              </div>
-
-              <p className="aprobar-reason">
-                <strong>Por qué mejora:</strong> {sugerencia.motivo}
-              </p>
-
-              <div className="aprobar-card-actions">
-                <button
-                  type="button"
-                  className={`aprobar-accept${sugerencia.estado === 'aceptado' ? ' is-selected' : ''}`}
-                  onClick={() => cambiarEstado(sugerencia.id, 'aceptado')}
-                  aria-pressed={sugerencia.estado === 'aceptado'}
-                >
-                  Aceptar cambio
-                </button>
-                <button
-                  type="button"
-                  className={`aprobar-discard${sugerencia.estado === 'descartado' ? ' is-selected' : ''}`}
-                  onClick={() => cambiarEstado(sugerencia.id, 'descartado')}
-                  aria-pressed={sugerencia.estado === 'descartado'}
-                >
-                  Descartar
-                </button>
-              </div>
-            </article>
-          ))}
-        </section>
-
-        <footer className="aprobar-actions">
-          <button type="button" className="aprobar-new-cv" onClick={handleNewCV}>
-            Subir otro CV
-          </button>
-          <button type="button" className="aprobar-download" onClick={handleDownload}>
-            Descargar CV optimizado <span aria-hidden="true">↓</span>
-          </button>
-        </footer>
-
-        {descargaExitosa && (
-          <p className="aprobar-download-success" role="status">
-            Tu archivo se descargó correctamente con {aprobadas} mejoras aprobadas.
+        {!isLoading && !loadError && adaptacion && cambios.length === 0 && (
+          <p className="aprobar-empty" role="status">
+            La adaptación no generó cambios para revisar.
           </p>
         )}
-        {errorDescarga && (
-          <p className="aprobar-download-error" role="alert">{errorDescarga}</p>
+
+        {!isLoading && !loadError && (
+          <section className="aprobar-suggestions" aria-label="Cambios propuestos">
+            {cambios.map((cambio) => {
+              const isPending = pendingChangeIds.includes(cambio.id) || isAcceptingAll;
+              const blocked = !canApprove(cambio);
+              const accepted = cambio.estado === 'aprobado';
+              const rejected = cambio.estado === 'rechazado';
+
+              return (
+                <article
+                  className={`aprobar-card aprobar-card--${cambio.estado}`}
+                  key={cambio.id}
+                >
+                  <header className="aprobar-card-header">
+                    <span className="aprobar-section-label">{cambio.seccion}</span>
+                    <span className={`aprobar-state aprobar-state--${cambio.estado}`}>
+                      {getStateLabel(cambio)}
+                    </span>
+                  </header>
+
+                  <div className="aprobar-comparison">
+                    <div className="aprobar-version">
+                      <span className="aprobar-version-label">Texto original</span>
+                      <p className="aprobar-original">{cambio.original}</p>
+                    </div>
+                    <div className="aprobar-version aprobar-version--optimized">
+                      <span className="aprobar-version-label">Versión propuesta</span>
+                      <p className="aprobar-optimized">{cambio.optimizado}</p>
+                    </div>
+                  </div>
+
+                  {cambio.motivo && (
+                    <p className="aprobar-reason">
+                      <strong>Motivo:</strong> {cambio.motivo}
+                    </p>
+                  )}
+                  {cambio.razonVerificacion && (
+                    <p className="aprobar-reason">{cambio.razonVerificacion}</p>
+                  )}
+
+                  <div className="aprobar-card-actions">
+                    <button
+                      type="button"
+                      className={`aprobar-accept${accepted ? ' is-selected' : ''}`}
+                      onClick={() => handleDecision(cambio.id, 'aprobado')}
+                      aria-pressed={accepted}
+                      disabled={blocked || isPending}
+                    >
+                      {isPending && !isAcceptingAll ? 'Guardando...' : 'Aprobar cambio'}
+                    </button>
+                    <button
+                      type="button"
+                      className={`aprobar-discard${rejected ? ' is-selected' : ''}`}
+                      onClick={() => handleDecision(cambio.id, 'rechazado')}
+                      aria-pressed={rejected}
+                      disabled={isPending}
+                    >
+                      Rechazar
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </section>
+        )}
+
+        {!isLoading && !loadError && adaptacion && (
+          <>
+            <div className="aprobar-export-options">
+              <label htmlFor="aprobar-format">Formato de descarga</label>
+              <select
+                id="aprobar-format"
+                value={formato}
+                onChange={(event) => setFormato(event.target.value)}
+                disabled={isExporting}
+              >
+                <option value="pdf">PDF</option>
+                <option value="docx">Word (DOCX)</option>
+              </select>
+            </div>
+
+            <p className="aprobar-export-hint" id="aprobar-export-hint">
+              {porDecidir
+                ? 'Decide cada cambio antes de exportar.'
+                : aprobados === 0
+                  ? 'Aprueba al menos un cambio para descargar el CV adaptado.'
+                  : 'La descarga incluirá los cambios aprobados.'}
+            </p>
+
+            <footer className="aprobar-actions">
+              <button type="button" className="aprobar-new-cv" onClick={handleNewCV}>
+                Subir otro CV
+              </button>
+              <button
+                type="button"
+                className="aprobar-download"
+                onClick={handleExport}
+                disabled={!puedeExportar || isExporting}
+                aria-describedby="aprobar-export-hint"
+              >
+                {isExporting ? 'Generando archivo...' : `Descargar CV en ${formato.toUpperCase()}`}
+              </button>
+            </footer>
+          </>
+        )}
+
+        {exportacionExitosa && (
+          <p className="aprobar-download-success" role="status">
+            La descarga del CV se inició correctamente.
+          </p>
+        )}
+        {errorExportacion && (
+          <p className="aprobar-download-error" role="alert">{errorExportacion}</p>
         )}
       </main>
     </div>

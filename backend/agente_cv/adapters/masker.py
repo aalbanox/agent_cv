@@ -17,8 +17,13 @@ class RegexMasker(MaskerPort):
     }
 
     PATRON_NOMBRE = re.compile(
-        r"(?im)^(\s*(?:nombres?\s+y\s+apellidos?|nombre\s+completo|"
-        r"nombre)\s*:\s*)([^\r\n,;|]+)"
+        r"(?im)^(\s*(?:nombres?\s+y\s+apellidos?|apellidos?\s+y\s+nombres?|"
+        r"nombre\s+completo|full\s+name|first\s+and\s+last\s+name|"
+        r"nombre|name)\s*:\s*)([^\r\n,;|]+)"
+    )
+    PATRON_TELEFONO_ETIQUETADO = re.compile(
+        r"(?im)^(\s*(?:tel[eé]fono|celular|m[oó]vil|whatsapp|phone|mobile)"
+        r"\s*:\s*)(\+?\d(?:[\s().-]*\d){6,14})(?!\d)"
     )
 
     def mask(self, texto: str) -> MaskedText:
@@ -46,6 +51,16 @@ class RegexMasker(MaskerPort):
                 lambda coincidencia, t=tipo: reemplazar(t, coincidencia.group(0)),
                 resultado,
             )
+
+        def ocultar_telefono(coincidencia: re.Match) -> str:
+            etiqueta = coincidencia.group(1)
+            telefono = coincidencia.group(2).strip()
+            return etiqueta + reemplazar("TELEFONO", telefono)
+
+        resultado = self.PATRON_TELEFONO_ETIQUETADO.sub(
+            ocultar_telefono,
+            resultado,
+        )
 
         def ocultar_nombre(coincidencia: re.Match) -> str:
             etiqueta = coincidencia.group(1)

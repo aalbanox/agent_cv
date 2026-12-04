@@ -8,7 +8,7 @@ from docx import Document
 import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 from cryptography.fernet import Fernet
@@ -42,6 +42,10 @@ def client(monkeypatch):
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
+
+    @event.listens_for(engine, "connect")
+    def enable_foreign_keys(connection, _):
+        connection.execute("PRAGMA foreign_keys=ON")
 
     Base.metadata.create_all(bind=engine)
 
@@ -493,3 +497,96 @@ def test_invitacion_requiere_autenticacion(client):
     )
 
     assert response.status_code == 401
+
+
+def test_admin_lista_y_revoca_invitaciones_sin_borrar_historial(client):
+    headers = obtener_token_por_rol(
+        client,
+        "admin-lista@example.com",
+        "administrador",
+    )
+
+    lista = client.get("/admin/invitaciones", headers=headers)
+    assert lista.status_code == 200
+    invitacion = next(
+        item for item in lista.json() if item["codigo"] == "PRUEBA-T05"
+    )
+    assert invitacion["revocada"] is False
+
+    response = client.delete(
+        "/admin/invitaciones/PRUEBA-T05",
+        headers=headers,
+    )
+    assert response.status_code == 204
+    assert client.delete(
+        "/admin/invitaciones/NO-EXISTE",
+        headers=headers,
+    ).status_code == 404
+
+    with client.app.state.t05_session_factory() as session:
+        invitacion = session.get(CodigoInvitacion, "PRUEBA-T05")
+        assert invitacion is not None
+        assert invitacion.revocada is True
+
+
+def test_invitacion_revocada_no_admite_registro(client):
+    with client.app.state.t05_session_factory.begin() as session:
+        invitacion = session.get(CodigoInvitacion, "PRUEBA-T05")
+        invitacion.revocada = True
+
+    response = client.post(
+        "/api/v1/auth/registro",
+        json={
+            "nombre": "Persona de prueba",
+            "correo": "revocada@example.com",
+            "contrasena": "Password123",
+            "codigo_invitacion": "PRUEBA-T05",
+        },
+    )
+
+    assert response.status_code == 400
+    assert "revocado" in response.json()["detail"]
+
+
+def test_postulante_no_puede_listar_ni_revocar_invitaciones(client):
+    headers = obtener_token_por_rol(
+        client,
+        "postulante-lista@example.com",
+        "postulante",
+    )
+
+    assert client.get("/admin/invitaciones", headers=headers).status_code == 403
+    assert (
+        client.delete(
+            "/admin/invitaciones/PRUEBA-T05",
+            headers=headers,
+        ).status_code
+        == 403
+    )
+
+
+def test_eliminar_cuenta_borra_recursos_y_revoca_su_token(client):
+    headers = obtener_token(client, "eliminar@example.com")
+    usuario_id = client.get(
+        "/api/v1/auth/me",
+        headers=headers,
+    ).json()["id"]
+    with client.app.state.t05_session_factory.begin() as session:
+        session.add(
+            CV(
+                usuario_id=usuario_id,
+                nombre_archivo="cv.docx",
+                archivo=b"cifrado",
+                texto_enmascarado="[EMAIL_1]",
+                mapa_enmascarado_cifrado=b"mapa-cifrado",
+                secciones_detectadas=[],
+            )
+        )
+
+    response = client.delete("/api/v1/auth/cuenta", headers=headers)
+
+    assert response.status_code == 204
+    assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
+    with client.app.state.t05_session_factory() as session:
+        assert session.get(Usuario, usuario_id) is None
+        assert session.query(CV).filter_by(usuario_id=usuario_id).count() == 0
