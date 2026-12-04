@@ -15,7 +15,7 @@
 
 > **Reparto vigente:** el trabajo pendiente se ejecuta en un solo frente según
 > [REPARTO_FINAL.md](./REPARTO_FINAL.md); el estado por requisito está en
-> [MATRIZ_COBERTURA.md](./MATRIZ_COBERTURA.md). Suite actual: 152 pruebas.
+> [MATRIZ_COBERTURA.md](./MATRIZ_COBERTURA.md). Suite actual: 164 pruebas.
 >
 > **Decisión sobre T10:** `OrchestratorService` se integró en el pipeline y es el
 > único mecanismo de coordinación. Se sustituyó su interfaz por prompts por una de
@@ -184,7 +184,7 @@ El recorrido local ya conecta las pantallas T15/T18 con FastAPI. El registro con
   - Responsable: **Valencia (YO)**. Depende de: `T19`.
   - Validar: Carta de presentación y simulador funcionales, si se priorizan después del núcleo.
   - [ ] Implementación propia completada.
-  - Evidencia (PR, commit, issue o prueba): No hay implementación funcional. Se mantiene pospuesta hasta completar T19 y acordar alcance; continúa siendo deseable y no bloquea el núcleo.
+  - Evidencia (PR, commit, issue o prueba): API y pantalla `/preparacion` integradas en `Valencia` y `main`, con pruebas, recorrido en navegador con LLM simulado y un recorrido por API con Gemini y CV sintético. Pendiente de revisión del equipo.
 
 - [x] **T22 — Pulido de la interfaz, versión para celular y aviso de arranque en frío**
   - Responsable: Arévalo.

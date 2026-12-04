@@ -19,7 +19,6 @@ from sqlalchemy.exc import SQLAlchemyError
 from agente_cv.adapters.exporter import DocumentExporter
 from agente_cv.adapters.parser import DocumentParser, InvalidCV, MAX_BYTES
 from agente_cv.adapters.repository import SQLRepository
-from agente_cv.api.errors import ErrorApi
 from agente_cv.api.master_cv_routes import get_cipher, get_masker, get_repo
 from agente_cv.api.routes import _sse_event, get_ahora, get_pipeline, verify_rate_limit, verify_read_rate_limit
 from agente_cv.db import models as m
@@ -30,6 +29,7 @@ from agente_cv.schemas.rewriting import LongitudCV, RespuestaAclaratoria
 from agente_cv.services import ejecuciones, traza
 from agente_cv.services.aportes import AporteConDatosPersonales, preparar_aporte
 from agente_cv.services.explicacion import ESTADO_PUNTAJE, explicar
+from agente_cv.services.generacion import reservar_o_rechazar
 from agente_cv.services.guia_carrera import construir_guia
 from agente_cv.services.master_cv import MasterCVService
 from agente_cv.services.pipeline import AdaptationPipelineService, ResultadoPipelineAdaptacion
@@ -270,23 +270,6 @@ def _restaurar_cv_para_exportacion(
     if cv is None:
         raise LookupError("Recurso no encontrado.")
     return masker.restore(texto, _mapa_cv(cv, cipher))
-
-
-def reservar_o_rechazar(repo: SQLRepository, tipo: str, ahora: datetime) -> m.Ejecucion:
-    try:
-        return ejecuciones.reservar(repo.session, repo.usuario_id, tipo, ahora)
-    except ejecuciones.LimiteDiarioAlcanzado as exc:
-        raise ErrorApi(
-            429,
-            "LIMITE_DIARIO",
-            f"Alcanzaste el límite de {ejecuciones.LIMITE_DIARIO} adaptaciones hoy. "
-            f"Se renueva el {exc.renueva:%d/%m/%Y a las %H:%M} (UTC{exc.renueva:%z}).",
-            extra={"renueva": exc.renueva.isoformat()},
-        ) from None
-    except SQLAlchemyError as exc:
-        logger.error("No se pudo reservar la ejecución: %s", type(exc).__name__)
-        repo.session.rollback()
-        raise HTTPException(503, "No se pudo iniciar la solicitud.") from None
 
 
 def _transmitir(

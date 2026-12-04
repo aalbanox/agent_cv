@@ -232,8 +232,9 @@ Después de comenzar SSE, el servidor conserva el HTTP `200` del stream y report
   frontend contra FastAPI y SQLite está reportado en la rama de Albano. Esta
   actualización corrió verificaciones automatizadas con dobles, sin llamadas
   LLM. PostgreSQL y el despliegue siguen pendientes.
-- La clave se configura fuera de Git y nunca se devuelve a clientes. Definir su
-  ciclo de rotación sigue pendiente.
+- La clave se configura fuera de Git y nunca se devuelve a clientes. Se cambia
+  con `backend/rotar_clave.py` (pasos en el README); la frecuencia de rotación
+  sigue sin decidirse.
 
 ## Límites, errores y trazas
 
@@ -252,7 +253,8 @@ Después de comenzar SSE, el servidor conserva el HTTP `200` del stream y report
   `puntaje.visible: false`.
 - Exportar admite `plantilla_id`; `idioma` y `longitud` son opcionales y, si se
   envían, deben coincidir con los de la adaptación (`409`).
-- Máximo 10 adaptaciones por usuario y día (hora de Lima, configurable con
+- Máximo 10 adaptaciones, 10 cartas y 10 ejecuciones de entrevista por usuario
+  y día, cada tipo con su cupo (hora de Lima, configurable con
   `LIMITE_DIARIO_UTC_OFFSET`). Al excederlo: `429` con
   `{"detail":"...","error":{"codigo":"LIMITE_DIARIO","renueva":"..."}}`.
   `/api/adaptar` consume el mismo cupo.
@@ -268,6 +270,62 @@ Después de comenzar SSE, el servidor conserva el HTTP `200` del stream y report
   cambios tienen decisión se guarda una versión nueva si el contenido o la
   plantilla difieren de las anteriores; el CV original no cambia.
 - La migración `0006` es necesaria para estas funciones.
+
+## Historial y comparación
+
+Requieren Bearer token. Todo recurso ajeno responde `404`. Ninguna publica puntaje.
+
+- `GET /api/v1/adaptaciones?oferta_id=` (parámetro opcional):
+  `{"adaptaciones":[{"adaptacion_id","fecha","estado","oferta":{"id","puesto","empresa"},"cv":{"id","nombre_archivo"},"total_versiones"}],"puntaje"}`,
+  de la más reciente a la más antigua.
+- `GET /api/v1/adaptaciones/{id}/versiones`:
+  `{"versiones":[{"id","adaptacion_id","numero","fecha","plantilla","plantilla_id","idioma","longitud","resumen_requisitos"}],"puntaje"}`.
+- `GET /api/v1/adaptaciones/comparar?a=&b=` (ids de versión): `{"a","b","misma_oferta","diferencias":[{"tipo","antes","despues"}],"requisitos":[{"tipo","dimension","termino","estado_a","estado_b"}],"puntaje"}`.
+  `a` y `b` incluyen `contenido` restaurado; `tipo` de una diferencia es
+  `cambiado`, `quitado` o `agregado`. `requisitos` va vacío si las ofertas difieren.
+
+## Carta de presentación
+
+- `POST /api/v1/adaptaciones/{id}/carta`: exige todos los cambios decididos
+  (`409`). Cada párrafo generado debe citar texto literal del CV y pasar el
+  verificador según el rigor; lo demás se descarta. Responde
+  `{"adaptacion_id","estado":"borrador","texto","idioma","editada","desactualizada","preguntas","parrafos_descartados","trace_id"}`.
+  Si no queda ningún párrafo: `422` `SIN_CONTENIDO_RESPALDADO` con
+  `error.preguntas`, y se conserva la carta anterior.
+- `GET /api/v1/adaptaciones/{id}/carta`: la misma forma sin `trace_id`; `404`
+  `SIN_CARTA` si no existe. `desactualizada` indica que la propuesta cambió.
+- `PUT /api/v1/adaptaciones/{id}/carta` con `{"texto"}` (1 a 8000 caracteres):
+  guarda la edición y marca `editada: true`. El texto editado no se verifica.
+
+La carta se guarda cifrada con `CV_MASK_KEY`. No hay exportación de la carta.
+
+## Simulador de entrevista
+
+- `POST /api/v1/adaptaciones/{id}/entrevista` sin cuerpo crea hasta 5 preguntas,
+  cada una ligada a una brecha o a una cita literal del CV y verificada. No exige
+  decidir los cambios. Responde
+  `{"entrevista_id","adaptacion_id","preguntas":[{"id","texto","brecha","cita"}],"respuestas":[],"retroalimentacion":[],"comentarios_descartados","preguntas_descartadas","trace_id"}`.
+  Sin preguntas respaldadas: `422` `SIN_CONTENIDO_RESPALDADO`.
+- Con `{"entrevista_id"?,"respuestas":[{"pregunta_id","texto"}]}` (máximo 5,
+  2000 caracteres cada una) devuelve
+  `retroalimentacion:[{"pregunta_id","fortaleza","mejora"}]`. Las respuestas
+  enviadas reemplazan a las guardadas. Datos personales nuevos o una pregunta
+  repetida: `422`; pregunta o entrevista desconocida: `404`.
+- `GET /api/v1/adaptaciones/{id}/entrevista`: la última; `404` `SIN_ENTREVISTA`.
+
+## Errores de carta y entrevista
+
+Forma: `{"detail","error":{"codigo","mensaje","trace_id"}}`.
+
+| HTTP | `codigo` |
+| --- | --- |
+| `429` | `LIMITE_DIARIO` (incluye `renueva`) |
+| `502` | `proveedores_no_disponibles`, `respuesta_invalida` |
+| `503` | `proveedor_no_configurado`, `SERVICIO_NO_DISPONIBLE` |
+| `504` | `tiempo_agotado` |
+| `500` | `generacion_fallida` |
+
+`PUT` está permitido en CORS.
 
 ## Compatibilidad y alcance pendiente
 

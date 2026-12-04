@@ -45,7 +45,9 @@ def ventana_del_dia(ahora: datetime) -> tuple[datetime, datetime]:
     return inicio.astimezone(timezone.utc), (inicio + timedelta(days=1)).astimezone(timezone.utc)
 
 
-def usadas_hoy(session: Session, usuario_id: str, ahora: datetime) -> int:
+def usadas_hoy(
+    session: Session, usuario_id: str, ahora: datetime, tipo: str = "adaptacion"
+) -> int:
     """Una ejecución fallida solo consume cupo si llegó a llamar a un proveedor."""
     inicio, fin = ventana_del_dia(ahora)
     return session.scalar(
@@ -53,7 +55,7 @@ def usadas_hoy(session: Session, usuario_id: str, ahora: datetime) -> int:
         .select_from(m.Ejecucion)
         .where(
             m.Ejecucion.usuario_id == usuario_id,
-            m.Ejecucion.tipo == "adaptacion",
+            m.Ejecucion.tipo == tipo,
             m.Ejecucion.fecha >= inicio,
             m.Ejecucion.fecha < fin,
             or_(m.Ejecucion.estado != "fallida", m.Ejecucion.llamadas > 0),
@@ -68,7 +70,8 @@ def reservar(session: Session, usuario_id: str, tipo: str, ahora: datetime) -> m
     session.add(ejecucion)
     # Insertar antes de contar serializa las reservas concurrentes en SQLite.
     session.flush()
-    if tipo == "adaptacion" and usadas_hoy(session, usuario_id, ahora) > LIMITE_DIARIO:
+    # Cada tipo (adaptación, carta, entrevista) tiene su propio cupo diario.
+    if usadas_hoy(session, usuario_id, ahora, tipo) > LIMITE_DIARIO:
         session.rollback()
         raise LimiteDiarioAlcanzado(ventana_del_dia(ahora)[1].astimezone(zona_del_limite()))
     session.commit()

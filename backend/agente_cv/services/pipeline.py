@@ -227,15 +227,7 @@ class AdaptationPipelineService:
         return resumir_verificacion(verificados)
 
     def _enmascarar_oferta(self, texto: str) -> tuple[str, dict[str, str]]:
-        """Enmascara la oferta con marcadores propios, sin chocar con los del CV (RN04)."""
-        enmascarado = self.masker.mask(texto)
-        resultado = enmascarado.texto_enmascarado
-        mapa: dict[str, str] = {}
-        for marcador, original in enmascarado.mapa.items():
-            propio = "[OFERTA_" + marcador.lstrip("[")
-            resultado = resultado.replace(marcador, propio)
-            mapa[propio] = original
-        return resultado, mapa
+        return enmascarar_oferta(self.masker, texto)
 
     def _restore_result(
         self,
@@ -254,6 +246,18 @@ class AdaptationPipelineService:
         return ResultadoPipelineAdaptacion.model_validate(
             restaurar_valores(resultado.model_dump())
         )
+
+
+def enmascarar_oferta(masker: MaskerPort, texto: str) -> tuple[str, dict[str, str]]:
+    """Enmascara la oferta con marcadores propios, sin chocar con los del CV (RN04)."""
+    enmascarado = masker.mask(texto)
+    resultado = enmascarado.texto_enmascarado
+    mapa: dict[str, str] = {}
+    for marcador, original in enmascarado.mapa.items():
+        propio = "[OFERTA_" + marcador.lstrip("[")
+        resultado = resultado.replace(marcador, propio)
+        mapa[propio] = original
+    return resultado, mapa
 
 
 def aplicar_longitud(

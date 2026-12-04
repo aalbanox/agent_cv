@@ -344,6 +344,12 @@ export default function Aprobar() {
                   : 'La descarga incluirá los cambios aprobados.'}
             </p>
 
+            <p className="aprobar-next">
+              <Link to="/preparacion" state={{ adaptacionId }}>
+                Preparar carta y entrevista
+              </Link>
+            </p>
+
             <footer className="aprobar-actions">
               <button type="button" className="aprobar-new-cv" onClick={handleNewCV}>
                 Subir otro CV

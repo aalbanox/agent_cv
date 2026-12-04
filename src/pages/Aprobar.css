@@ -434,6 +434,25 @@
   font-size: 15px;
 }
 
+.aprobar-next {
+  margin: 14px 0 0;
+  text-align: right;
+}
+
+.aprobar-next a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ink-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.aprobar-next a:focus-visible {
+  outline: 2px solid var(--ink-primary);
+  outline-offset: 2px;
+}
+
 .aprobar-download-success,
 .aprobar-download-error {
   margin: 12px 0 0;

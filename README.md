@@ -275,6 +275,52 @@ preliminar, requisitos cumplidos e indeterminados y brechas, y agrega promedio,
 mínimo y máximo por caso. Mantiene `puntaje_ats: null` hasta validar RN09; no se
 regeneró el informe histórico ni se hicieron nuevas llamadas externas.
 
+## Carta, entrevista e historial
+
+Con la propuesta abierta, el enlace «Preparar carta y entrevista» lleva a
+`/preparacion`: carta de presentación editable (requiere decidir todos los
+cambios) y práctica de entrevista con comentarios. El historial y la comparación
+de versiones están en la API; su pantalla está pendiente. Detalle en el
+[contrato](backend/CONTRATO_API_V1.md).
+
+## Cambiar la clave de cifrado
+
+`CV_MASK_KEY` cifra los CV, sus mapas y las cartas. Desde `backend`, con la API
+detenida y una copia de seguridad de la base:
+
+1. En el entorno, define `CV_MASK_KEY_ANTERIOR` con la clave actual y
+   `CV_MASK_KEY` con la nueva.
+2. `python rotar_clave.py` comprueba que todo se descifra y no guarda nada.
+3. `python rotar_clave.py --aplicar` guarda los cambios.
+4. Arranca la API con la clave nueva y elimina `CV_MASK_KEY_ANTERIOR`.
+
+Si algún dato no se descifra, no se cambia nada. Conserva la clave anterior
+mientras existan copias de seguridad cifradas con ella.
+
+## Detección de invenciones (RNF09)
+
+`backend/evaluacion_verificador.py` evalúa el verificador con 30 casos
+sintéticos (20 invenciones y 10 textos fieles). No llama a nadie sin
+`--ejecutar`:
+
+```powershell
+cd backend
+python evaluacion_verificador.py --ejecutar --proveedor gemini --max-llamadas 35
+```
+
+Medición del 03/12/2026, una repetición por caso:
+
+| Proveedor y modelo | Invenciones detectadas | Textos fieles rechazados | Llamadas |
+| --- | --- | --- | --- |
+| Gemini `gemini-3.5-flash-lite` | 20 de 20 | 0 de 10 | 37 |
+| Groq `openai/gpt-oss-120b` | 20 de 20 | 0 de 10 | 36 |
+
+Supera la meta del 90 % en este conjunto, que es pequeño y con invenciones
+bastante claras. No es una garantía general: en un recorrido real posterior, la
+adaptación añadió a una experiencia una herramienta que el CV solo listaba en
+habilidades, y el verificador la aceptó. Ese tipo de caso no está en el conjunto.
+Hubo errores temporales (`503`, `429` y tiempos agotados) que se repitieron.
+
 ## Estado tras la actualización del 03/12/2026
 
 Se añadieron límites de tiempo (RN10), cupo diario (RN11), trazas por `trace_id`
@@ -282,9 +328,10 @@ Se añadieron límites de tiempo (RN10), cupo diario (RN11), trazas por `trace_i
 explicación por requisito, opciones de adaptación y respuesta a preguntas, todo en
 el backend. Requiere `python -m alembic upgrade head` (migración `0006`).
 
-Verificado: 152 pruebas, `compileall`, lint, build y un recorrido HTTP contra
-uvicorn y SQLite temporal con LLM simulado. No se recorrió la interfaz en navegador
-ni se llamó a proveedores reales.
+Verificado: 164 pruebas, lint, build y un recorrido en navegador (Chromium) desde
+el registro hasta la carta y la entrevista, con SQLite temporal y LLM simulado,
+sin desbordes a 390 y 320 px. Con proveedor real y CV sintético se probó por API
+el recorrido adaptación, exportación, carta y entrevista (solo Gemini).
 
 El enmascarado reconoce correos, celulares peruanos, teléfonos y documentos
 etiquetados, DNI de 8 dígitos, direcciones etiquetadas, perfiles de LinkedIn y
@@ -312,12 +359,13 @@ npm run build
 npm run lint
 ```
 
-La suite local pasa 152 pruebas en Python 3.14 y `compileall` terminó
-correctamente; `docker compose config --quiet` valida la configuración Compose.
+La suite local pasa 164 pruebas en Python 3.14;
+`docker compose config --quiet` validó la configuración Compose en una
+actualización anterior.
 El lint y el build frontend pasan. La rama de Albano registra un recorrido en
-Edge contra FastAPI y SQLite con un proveedor real; no se repitió esa prueba ni
-se hicieron llamadas LLM durante esta actualización. Las pruebas automatizadas
-usan dobles para el LLM. Quedaron dos advertencias de deprecación en
+Edge contra FastAPI y SQLite con un proveedor real. Las pruebas automatizadas
+usan dobles para el LLM. El flujo de CI del backend falla al aplicar migraciones
+en PostgreSQL porque la conexión exige SSL. Quedaron dos advertencias de deprecación en
 dependencias. La evaluación histórica registró respuestas HTTP 429 en Gemini,
 con respaldo exitoso de Groq; no valida
 estabilidad general, PostgreSQL ni despliegue. Python 3.12 sigue pendiente.

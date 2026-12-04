@@ -1,0 +1,213 @@
+.prep-page {
+  min-height: 100vh;
+}
+
+.prep-main {
+  width: min(100% - 40px, 760px);
+  margin: 0 auto;
+  padding: 28px 0 64px;
+}
+
+.prep-main h1 {
+  margin: 8px 0 24px;
+  font-family: var(--font-serif);
+  font-size: 43px;
+  font-weight: 400;
+  line-height: 1.08;
+}
+
+.prep-enlace {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent-forest);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.prep-panel {
+  margin-bottom: 20px;
+  padding: 22px 24px;
+  border: 1px solid var(--border-light);
+  border-radius: 11px;
+  background-color: var(--bg-white);
+  overflow-wrap: anywhere;
+}
+
+.prep-panel h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.prep-nota,
+.prep-origen {
+  margin: 0 0 14px;
+  color: var(--ink-secondary);
+  font-size: 14px;
+}
+
+.prep-etiqueta,
+.prep-pregunta {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.prep-origen {
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+
+.prep-texto {
+  display: block;
+  width: 100%;
+  min-height: 104px;
+  padding: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background-color: var(--bg-white);
+  color: var(--ink-primary);
+  font: inherit;
+  /* 16px evita el zoom automático de iOS al enfocar. */
+  font-size: 16px;
+  resize: vertical;
+}
+
+.prep-texto--carta {
+  min-height: 320px;
+}
+
+.prep-preguntas {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  margin: 0;
+  padding-left: 20px;
+}
+
+.prep-comentario {
+  margin: 10px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border-light);
+  border-radius: 8px;
+  background-color: var(--bg-subtle);
+  font-size: 14px;
+}
+
+.prep-comentario dt {
+  font-weight: 600;
+}
+
+.prep-comentario dd {
+  margin: 0 0 8px;
+  color: var(--ink-secondary);
+}
+
+.prep-comentario dd:last-child {
+  margin-bottom: 0;
+}
+
+.prep-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.prep-boton {
+  min-height: 44px;
+  padding: 0 15px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background-color: var(--bg-white);
+  color: var(--ink-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.prep-boton:hover:not(:disabled) {
+  border-color: var(--ink-primary);
+}
+
+.prep-boton--principal {
+  border-color: var(--ink-primary);
+  background-color: var(--ink-primary);
+  color: var(--bg-white);
+}
+
+.prep-boton:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.prep-boton:focus-visible,
+.prep-texto:focus-visible,
+.prep-enlace:focus-visible {
+  outline: 2px solid var(--accent-forest);
+  outline-offset: 2px;
+}
+
+.prep-aviso,
+.prep-exito,
+.prep-error {
+  margin: 14px 0;
+  padding: 11px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background-color: var(--bg-subtle);
+  color: var(--ink-primary);
+  font-size: 13px;
+}
+
+.prep-exito {
+  border-color: var(--accent-forest);
+  background-color: var(--accent-forest-bg);
+}
+
+.prep-error {
+  border-color: var(--error-border);
+  background-color: var(--error-bg);
+  color: var(--error-text);
+}
+
+.prep-aviso p,
+.prep-error p {
+  margin: 0;
+}
+
+.prep-aviso ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.prep-error .prep-boton {
+  margin-top: 10px;
+}
+
+@media (max-width: 680px) {
+  .prep-main {
+    width: min(100% - 32px, 760px);
+    padding-top: 18px;
+  }
+
+  .prep-main h1 {
+    font-size: 36px;
+  }
+
+  .prep-panel {
+    padding: 18px 16px;
+  }
+
+  .prep-acciones {
+    flex-direction: column-reverse;
+  }
+
+  .prep-acciones .prep-boton {
+    width: 100%;
+  }
+}

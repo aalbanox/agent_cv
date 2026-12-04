@@ -6,8 +6,9 @@ posibles, 20 RN, 14 RNF).
 - **Estado:** completo, parcial, ausente, bloqueado u opcional.
 - **Prueba:** `A` automática con dobles y SQLite; `M` solo registro manual previo
   (Edge, rama de Albano, no repetido); `N` sin probar.
-- Ningún requisito se probó con proveedores LLM reales ni PostgreSQL en esta
-  actualización. La interfaz no se recorrió en navegador en esta actualización.
+- Con proveedores reales solo se probaron RNF09 y, por API con Gemini, el
+  recorrido adaptación, exportación, carta y entrevista. La interfaz se recorrió
+  en Chromium con LLM simulado. PostgreSQL no se probó.
 - La columna "Pendiente" remite a [REPARTO_FINAL.md](./REPARTO_FINAL.md).
 
 ## Requisitos funcionales
@@ -16,7 +17,7 @@ posibles, 20 RN, 14 RNF).
 | --- | --- | --- | --- | --- | --- |
 | RF01 | completo | A, M | `api/auth.py`, `test_auth_t05.py` | — | — |
 | RF02 | completo | A | `core/auth.py`, `api/invitations.py` | Sin pantalla de administración (RF40) | Z3 |
-| RF03 | parcial | A | Borrado de CV y cuenta; `test_limites_trazas.py` | Sin interfaz ni historial | B4, V1 |
+| RF03 | parcial | A | Borrado de CV y cuenta; `test_limites_trazas.py` | Sin interfaz | B4 |
 | RF04 | opcional | N | — | No autorizado | — |
 | RF05 | parcial | A | `api/master_cv_routes.py`, `cv_id` al adaptar | La interfaz no reutiliza el CV | B1, B4 |
 | RF06 | completo | A, M | `api/adaptations.py` | — | — |
@@ -28,7 +29,7 @@ posibles, 20 RN, 14 RNF).
 | RF12 | completo | A, M | `services/analyzers.py` | Igual que RF11 | — |
 | RF13 | bloqueado | A | `services/comparator.py`, `test_comparator_t11.py` | Puntaje oculto hasta D1 y D2 | C5 |
 | RF14 | completo | A, M | `services/rewriter.py` | — | — |
-| RF15 | completo | A | `services/verifier.py`; preguntas por afirmaciones bloqueadas | Detección del 90 % sin medir (RNF09) | — |
+| RF15 | completo | A | `services/verifier.py`; preguntas por afirmaciones bloqueadas | Atribución entre secciones no detectada en un caso real | por asignar |
 | RF16 | parcial | A | `services/versions.py` (recálculo por requisito) | Mejora numérica oculta; sin interfaz | B2 |
 | RF17 | completo | A, M | `PATCH .../cambios/{id}` | — | — |
 | RF18 | parcial | A | `services/explicacion.py`, campo `explicacion` | Sin interfaz | B2 |
@@ -37,15 +38,15 @@ posibles, 20 RN, 14 RNF).
 | RF21 | parcial | N | `schemas/options.py`; longitud se hace cumplir | Sin interfaz; opciones sin pruebas propias | B1 |
 | RF22 | parcial | A | Rigor en API y verificador | La interfaz envía siempre `moderado` | B1 |
 | RF23 | completo | A, M | `export_service.py` | — | — |
-| RF24 | parcial | A | Versión nueva por decisión; oferta reutilizada | Sin listado ni consulta | V1, B3 |
+| RF24 | parcial | A | `api/historial.py`, `test_historial_carta_entrevista.py` | Sin pantalla | B3 |
 | RF25 | parcial | A | Plantillas `clasica`/`compacta`; columnas nivel y orden | Sin administración ni listado; reordenado sin prueba propia | N2 |
-| RF26 | ausente | N | `VersionCV.requisitos_json` como base | Comparación | V1, B3 |
+| RF26 | parcial | A | `GET /adaptaciones/comparar` | Sin pantalla | B3 |
 | RF27 | ausente | N | Tabla `ejemplos_biblioteca` | Flujo completo | N3 |
 | RF28 | ausente | N | Tabla `previas_biblioteca` | Anonimizador y aprobación | N3 |
 | RF29 | ausente | N | Tabla `carreras` | API y administración | N1 |
 | RF30 | parcial | N | `services/guia_carrera.py`, `carrera_id` | Sin catálogo cargable ni pruebas | N4 |
-| RF31 | ausente | N | `ChangeVerifier.evaluar_texto` como base | Simulador | V3 |
-| RF32 | ausente | N | Igual | Carta | V2 |
+| RF31 | completo | A | `api/entrevista.py`, `pages/Preparacion.jsx` | Calidad con LLM real vista en un solo caso | — |
+| RF32 | completo | A | `api/carta.py`, `pages/Preparacion.jsx` | La edición manual no se verifica y se avisa; sin exportación | — |
 | RF33 | ausente | N | — | Revisión ATS y ortografía (D7) | N5 |
 | RF34 | opcional | N | — | No autorizado | — |
 | RF35 | opcional | N | — | No autorizado | — |
@@ -77,7 +78,7 @@ posibles, 20 RN, 14 RNF).
 | RN16 | completo | A | `trace_id` por ejecución, también fallida; solo metadatos |
 | RN17 | completo | A | Cascada al borrar la cuenta; biblioteca permanece. Previas sin prueba propia |
 | RN18 | completo | A | Moderado 0 y 1; estricto 0 |
-| RN19 | ausente | N | V2, V3 |
+| RN19 | completo | A | Carta, preguntas y comentarios exigen respaldo y pasan el verificador |
 | RN20 | ausente | N | C1 |
 
 ## Requisitos no funcionales
@@ -92,7 +93,7 @@ posibles, 20 RN, 14 RNF).
 | RNF06 | parcial | A | Borrado por API; sin interfaz; biblioteca ausente |
 | RNF07 | parcial | N | El orquestador recibe funciones; falta prueba específica (Z5) |
 | RNF08 | parcial | A | Traza persistida; falta consulta y medir los 2 min |
-| RNF09 | no medido (parcial) | N | Falta conjunto de invenciones y evaluación autorizada |
+| RNF09 | parcial | A | 20 de 20 con Gemini y con Groq en 30 casos sintéticos, 1 repetición; falta repetir 3 veces y cubrir atribución entre secciones |
 | RNF10 | parcial | A | Comparador determinista; análisis LLM no (D3) |
 | RNF11 | parcial | M | Flujo en celular emulado; pantallas nuevas pendientes |
 | RNF12 | bloqueado | N | Docker diferido por instrucción |

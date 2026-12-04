@@ -9,8 +9,7 @@ export const getApiBaseUrl = () => {
   throw new Error('Configura VITE_API_URL para conectar con la API.');
 };
 
-const readErrorMessage = async (response) => {
-  const body = await response.text();
+const readErrorMessage = (response, body) => {
   if (!body.trim()) return `La API respondió con el código ${response.status}.`;
 
   try {
@@ -22,6 +21,18 @@ const readErrorMessage = async (response) => {
   }
 
   return body;
+};
+
+const buildApiError = async (response) => {
+  const body = await response.text();
+  const error = new Error(readErrorMessage(response, body));
+  error.status = response.status;
+  try {
+    error.api = JSON.parse(body).error;
+  } catch {
+    error.api = undefined;
+  }
+  return error;
 };
 
 export const apiRequest = async (path, options = {}) => {
@@ -39,7 +50,7 @@ export const apiRequest = async (path, options = {}) => {
   }
 
   if (!response.ok) {
-    throw new Error(await readErrorMessage(response));
+    throw await buildApiError(response);
   }
   return response;
 };

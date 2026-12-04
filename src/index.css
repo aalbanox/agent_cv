@@ -55,6 +55,7 @@ body {
 }
 
 .app-brand {
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -94,6 +95,7 @@ body {
 }
 
 .app-logout {
+  min-height: 44px;
   padding: 7px 0;
   border: 0;
   background: transparent;

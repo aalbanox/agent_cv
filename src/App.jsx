@@ -5,6 +5,7 @@ import SubirCV from "./pages/SubirCV";
 import Progreso from "./pages/Progreso";
 import Aprobar from "./pages/Aprobar";
 import InfoPage from "./pages/InfoPage";
+import Preparacion from "./pages/Preparacion";
 
 // Componente para proteger rutas privadas
 function RutaProtegida({ children }) {
@@ -43,6 +44,14 @@ export default function App() {
           element={
             <RutaProtegida>
               <Aprobar />
+            </RutaProtegida>
+          }
+        />
+        <Route
+          path="/preparacion"
+          element={
+            <RutaProtegida>
+              <Preparacion />
             </RutaProtegida>
           }
         />

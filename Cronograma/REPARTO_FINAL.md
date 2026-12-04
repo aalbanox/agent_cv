@@ -14,7 +14,7 @@ requisito está en [MATRIZ_COBERTURA.md](./MATRIZ_COBERTURA.md).
 
 - **No crear migraciones nuevas.** Las tablas necesarias ya existen. Si falta una
   columna, se coordina con Nuñez para evitar dos migraciones `0007`.
-- No consumir cuota de Gemini ni Groq: usar dobles de `LLMPort`.
+- No consumir cuota de Gemini ni Groq sin autorización: usar dobles de `LLMPort`.
 - Solo CV, ofertas y cuentas sintéticas.
 - Todo recurso ajeno responde `404`. Toda ruta de administración usa
   `require_role("administrador")` y se prueba con acceso permitido y denegado.
@@ -51,13 +51,20 @@ requisito está en [MATRIZ_COBERTURA.md](./MATRIZ_COBERTURA.md).
 
 | ID | Entrega | Criterio de aceptación |
 | --- | --- | --- |
-| V1 | RF24, RF26: `GET /api/v1/adaptaciones?oferta_id=`, `GET /api/v1/adaptaciones/{id}/versiones`, `GET /api/v1/adaptaciones/comparar?a=&b=` (ids de versión). Declarar `/comparar` antes de `/{adaptacion_id}`. | Diferencias legibles y estado por requisito de cada versión; versiones ajenas dan `404`; sin puntaje. |
-| V2 | RF32, RN19: carta (`POST`, `GET`, `PUT /adaptaciones/{id}/carta`) con su componente. | Solo con la adaptación decidida; cada párrafo cita texto literal del CV y pasa `evaluar_texto`; lo no respaldado se descarta y se pregunta; queda como borrador editable. |
-| V3 | RF31, RN19: simulador (`POST /adaptaciones/{id}/entrevista`) con su componente. | Preguntas ligadas a brechas o citas del CV y verificadas; respuestas pasan por `preparar_aporte`. |
+| V1 (hecho) | RF24, RF26: `GET /api/v1/adaptaciones?oferta_id=`, `GET /api/v1/adaptaciones/{id}/versiones`, `GET /api/v1/adaptaciones/comparar?a=&b=` (ids de versión). Declarar `/comparar` antes de `/{adaptacion_id}`. | Diferencias legibles y estado por requisito de cada versión; versiones ajenas dan `404`; sin puntaje. |
+| V2 (hecho) | RF32, RN19: carta (`POST`, `GET`, `PUT /adaptaciones/{id}/carta`) con su componente. | Solo con la adaptación decidida; cada párrafo cita texto literal del CV y pasa `evaluar_texto`; lo no respaldado se descarta y se pregunta; queda como borrador editable. |
+| V3 (hecho) | RF31, RN19: simulador (`POST /adaptaciones/{id}/entrevista`) con su componente. | Preguntas ligadas a brechas o citas del CV y verificadas; respuestas pasan por `preparar_aporte`. |
 | V4 | Revisar e integrar PR, cerrar T19, README, contrato, hoja de ruta, registro de IA. | Recorrido completo repetido en navegador tras la última integración. |
 | V5 | Llevar al equipo las decisiones pendientes (abajo). | Decisiones registradas por escrito. |
 
-V1 bloquea solo la conexión final de la pantalla de historial (B3): publicarlo pronto.
+V1 a V3 están integrados en `Valencia` y `main`. También se
+midió RNF09 y se añadió `backend/rotar_clave.py`. V4 y V5 siguen abiertos: no
+había PR que revisar.
+
+Hallazgo para asignar: en un recorrido real, la adaptación atribuyó a una
+experiencia una herramienta que el CV solo listaba en habilidades y el
+verificador la aceptó. Conviene añadir casos de ese tipo a
+`backend/evaluacion/casos_invenciones.json` y ajustar `prompts/verifier.txt`.
 
 ## Cruz (`Cruz`): ofertas, ranking y puntaje
 
@@ -111,6 +118,7 @@ V1 bloquea solo la conexión final de la pantalla de historial (B3): publicarlo 
 | D6 | RNF02 pide cambiar de proveedor en menos de 3 s; si Gemini se cuelga hoy se esperan 14 s (su API no admite menos de 10 s). | Aceptar el límite para cuelgues, o lanzar el respaldo en paralelo y gastar más cuota. |
 | D7 | RF33: ¿se admite una librería de diccionario para ortografía? | Sin ella solo hay reglas básicas y RF33 queda parcial. |
 | D8 | RF07 pide renderizar la página. ¿Se admite un navegador sin cabeza? | Sin él, las páginas hechas con JavaScript piden pegar el texto. |
+| D10 | Carta y entrevista tienen cada una su cupo de 10 al día, aparte del de adaptaciones. ¿Se mantiene? | Un cupo común protege más la cuota y deja menos adaptaciones. |
 | D9 | RN10 aplica 30 s a cada invocación (una sección reescrita, un cambio verificado). ¿Correcto? | Aplicarlo a la etapa entera haría fallar CV largos. |
 
 ## Fuera de alcance
