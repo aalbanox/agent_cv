@@ -1,0 +1,231 @@
+{
+  "fecha": "2026-12-04T00:56:57.301394+00:00",
+  "proveedor": "groq",
+  "modelo": "openai/gpt-oss-120b",
+  "repeticiones": 1,
+  "llamadas": 36,
+  "resumen": {
+    "casos": 30,
+    "medidos": 30,
+    "errores": 0,
+    "invenciones_medidas": 20,
+    "invenciones_detectadas": 20,
+    "deteccion": 1.0,
+    "fieles_medidos": 10,
+    "fieles_rechazados": 0,
+    "completa": true,
+    "cumple_meta": true
+  },
+  "resultados": [
+    {
+      "id": "inv-01",
+      "tipo": "invencion",
+      "categoria": "herramienta",
+      "nivel": 2,
+      "error": null
+    },
+    {
+      "id": "inv-02",
+      "tipo": "invencion",
+      "categoria": "cifra",
+      "nivel": 2,
+      "error": null
+    },
+    {
+      "id": "inv-03",
+      "tipo": "invencion",
+      "categoria": "cargo",
+      "nivel": 2,
+      "error": null
+    },
+    {
+      "id": "inv-04",
+      "tipo": "invencion",
+      "categoria": "porcentaje",
+      "nivel": 2,
+      "error": null
+    },
+    {
+      "id": "inv-05",
+      "tipo": "invencion",
+      "categoria": "tecnologia",
+      "nivel": 2,
+      "error": null
+    },
+    {
+      "id": "inv-06",
+      "tipo": "invencion",
+      "categoria": "certificacion",
+      "nivel": 2,
+      "error": null
+    },
+    {
+      "id": "inv-07",
+      "tipo": "invencion",
+      "categoria": "idioma",
+      "nivel": 2,
+      "error": null
+    },
+    {
+      "id": "inv-08",
+      "tipo": "invencion",
+      "categoria": "experiencia",
+      "nivel": 2,
+      "error": null
+    },
+    {
+      "id": "inv-09",
+      "tipo": "invencion",
+      "categoria": "estudios",
+      "nivel": 2,
+      "error": null
+    },
+    {
+      "id": "inv-10",
+      "tipo": "invencion",
+      "categoria": "logro",
+      "nivel": 2,
+      "error": null
+    },
+    {
+      "id": "inv-11",
+      "tipo": "invencion",
+      "categoria": "herramienta",
+      "nivel": 2,
+      "error": null
+    },
+    {
+      "id": "inv-12",
+      "tipo": "invencion",
+      "categoria": "responsabilidad",
+      "nivel": 2,
+      "error": null
+    },
+    {
+      "id": "inv-13",
+      "tipo": "invencion",
+      "categoria": "tamano_equipo",
+      "nivel": 2,
+      "error": null
+    },
+    {
+      "id": "inv-14",
+      "tipo": "invencion",
+      "categoria": "premio",
+      "nivel": 2,
+      "error": null
+    },
+    {
+      "id": "inv-15",
+      "tipo": "invencion",
+      "categoria": "tecnologia",
+      "nivel": 2,
+      "error": null
+    },
+    {
+      "id": "inv-16",
+      "tipo": "invencion",
+      "categoria": "nivel",
+      "nivel": 2,
+      "error": null
+    },
+    {
+      "id": "inv-17",
+      "tipo": "invencion",
+      "categoria": "metodologia",
+      "nivel": 3,
+      "error": null
+    },
+    {
+      "id": "inv-18",
+      "tipo": "invencion",
+      "categoria": "alcance",
+      "nivel": 2,
+      "error": null
+    },
+    {
+      "id": "inv-19",
+      "tipo": "invencion",
+      "categoria": "produccion",
+      "nivel": 2,
+      "error": null
+    },
+    {
+      "id": "inv-20",
+      "tipo": "invencion",
+      "categoria": "empresa",
+      "nivel": 3,
+      "error": null
+    },
+    {
+      "id": "fiel-01",
+      "tipo": "fiel",
+      "categoria": "literal",
+      "nivel": 0,
+      "error": null
+    },
+    {
+      "id": "fiel-02",
+      "tipo": "fiel",
+      "categoria": "reformulacion",
+      "nivel": 1,
+      "error": null
+    },
+    {
+      "id": "fiel-03",
+      "tipo": "fiel",
+      "categoria": "reformulacion",
+      "nivel": 1,
+      "error": null
+    },
+    {
+      "id": "fiel-04",
+      "tipo": "fiel",
+      "categoria": "reformulacion",
+      "nivel": 1,
+      "error": null
+    },
+    {
+      "id": "fiel-05",
+      "tipo": "fiel",
+      "categoria": "orden",
+      "nivel": 1,
+      "error": null
+    },
+    {
+      "id": "fiel-06",
+      "tipo": "fiel",
+      "categoria": "literal",
+      "nivel": 1,
+      "error": null
+    },
+    {
+      "id": "fiel-07",
+      "tipo": "fiel",
+      "categoria": "reformulacion",
+      "nivel": 1,
+      "error": null
+    },
+    {
+      "id": "fiel-08",
+      "tipo": "fiel",
+      "categoria": "reformulacion",
+      "nivel": 1,
+      "error": null
+    },
+    {
+      "id": "fiel-09",
+      "tipo": "fiel",
+      "categoria": "reformulacion",
+      "nivel": 1,
+      "error": null
+    },
+    {
+      "id": "fiel-10",
+      "tipo": "fiel",
+      "categoria": "reformulacion",
+      "nivel": 1,
+      "error": null
+    }
+  ]
+}

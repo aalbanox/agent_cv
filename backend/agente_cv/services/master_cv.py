@@ -15,6 +15,10 @@ class MasterCVService:
         self.repo, self.parser, self.masker, self.cipher = repo, parser, masker, cipher
 
     def create(self, archivo: bytes, nombre: str) -> CV:
+        return self.repo.add(self.prepare(archivo, nombre))
+
+    def prepare(self, archivo: bytes, nombre: str) -> CV:
+        """Valida y protege el documento sin escribirlo en la base."""
         if len(archivo) > MAX_BYTES:
             raise InvalidCV('El CV no puede superar 5 MB.')
         parsed = self.parser.parse(archivo, nombre)
@@ -29,16 +33,14 @@ class MasterCVService:
             raise RuntimeError('Mapa de enmascarado inválido.')
         if self.masker.restore(masked.texto_enmascarado, masked.mapa) != parsed.texto:
             raise RuntimeError('El enmascarado no es reversible.')
-        return self.repo.add(
-            CV(
-                nombre_archivo=parsed.nombre_archivo,
-                archivo=self.cipher.encrypt(archivo),
-                texto_enmascarado=masked.texto_enmascarado,
-                secciones_detectadas=list(parsed.secciones_detectadas),
-                mapa_enmascarado_cifrado=self.cipher.encrypt(
-                    json.dumps(masked.mapa, ensure_ascii=False).encode("utf-8")
-                ),
-            )
+        return CV(
+            nombre_archivo=parsed.nombre_archivo,
+            archivo=self.cipher.encrypt(archivo),
+            texto_enmascarado=masked.texto_enmascarado,
+            secciones_detectadas=list(parsed.secciones_detectadas),
+            mapa_enmascarado_cifrado=self.cipher.encrypt(
+                json.dumps(masked.mapa, ensure_ascii=False).encode("utf-8")
+            ),
         )
 
     def list(self) -> list[CV]:

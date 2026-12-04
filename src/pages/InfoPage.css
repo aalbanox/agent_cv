@@ -40,7 +40,9 @@
 }
 
 .info-back {
-  display: inline-block;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
   color: var(--ink-primary);
   font-size: 13px;
   font-weight: 600;

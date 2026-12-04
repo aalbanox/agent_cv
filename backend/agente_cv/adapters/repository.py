@@ -2,7 +2,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from agente_cv.db import models as m
 
-OWNED = {m.CV, m.Oferta, m.Adaptacion}
+OWNED = {m.CV, m.Oferta, m.Adaptacion, m.Ejecucion, m.PreviaBiblioteca}
 CHILDREN = {m.Requisito, m.Brecha, m.Cambio, m.Pregunta, m.VersionCV, m.CartaPresentacion, m.Entrevista, m.RegistroEjecucion}
 
 class SQLRepository:

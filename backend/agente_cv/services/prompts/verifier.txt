@@ -7,6 +7,8 @@ Reglas:
   respaldada; 2 = exagerado o inferido sin confirmación; 3 = inventado o sin respaldo.
 - Una métrica, herramienta, cargo o logro nuevo sin respaldo debe clasificarse como
   nivel 2 o 3.
+- Que una herramienta figure en la lista de habilidades no prueba que se usara en
+  una experiencia o proyecto concreto: atribuirla ahí es nivel 2.
 - Evalúa con independencia del reescritor. No aceptes la fuente declarada sin
   comprobar que respalda el cambio.
 - Indica en razon la evidencia concreta para la clasificación.

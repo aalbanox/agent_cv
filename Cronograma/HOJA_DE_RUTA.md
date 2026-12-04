@@ -11,15 +11,24 @@
 - Marca las casillas secundarias cuando exista una entrega o artefacto identificable.
 - Marca la casilla principal solo después de comprobar el criterio de validación indicado. Una entrega parcial no cierra una tarea.
 
-> **Actualización del 02/12/2026:** se integraron T05/T09, T11 y el flujo persistido de T14. La suite backend tiene 120 pruebas con SQLite y pipeline simulado; `compileall` y `docker compose config --quiet` pasan. T08 incluye perfil maestro cifrado; T05, gestión de invitaciones y borrado de cuenta. T11 aplica pesos 60/25/7.5/7.5, redistribución y rúbrica 100/50/0; RN09 sigue pendiente y la API v1 oculta sus puntajes preliminares. No se hicieron llamadas LLM nuevas. **Prioridad inmediata: completar y probar el flujo funcional en local con SQLite. Docker, ejecución de contenedores y validación PostgreSQL se posponen para la etapa final.**
+> **Actualización del 03/12/2026:** se integró el recorrido frontend con T14. La rama de Albano registra una prueba en Edge contra FastAPI y SQLite con un proveedor real. La suite actual tiene 126 pruebas; lint y build frontend pasan. T11 aplica pesos 60/25/7.5/7.5, redistribución y rúbrica 100/50/0; RN09 sigue pendiente y la API v1 oculta sus puntajes preliminares. Esta actualización no hizo llamadas LLM. Se añadió un comando local limitado a SQLite para habilitar el primer administrador. **Prioridad inmediata: validar RN09, revisar la integración con el equipo y cerrar T19. Docker y PostgreSQL se posponen para la etapa final.**
+
+> **Reparto vigente:** el trabajo pendiente se ejecuta en un solo frente según
+> [REPARTO_FINAL.md](./REPARTO_FINAL.md); el estado por requisito está en
+> [MATRIZ_COBERTURA.md](./MATRIZ_COBERTURA.md). Suite actual: 171 pruebas.
+>
+> **Decisión sobre T10:** `OrchestratorService` se integró en el pipeline y es el
+> único mecanismo de coordinación. Se sustituyó su interfaz por prompts por una de
+> funciones y el límite pasó de 60 s a 30 s por invocación y 3 min en total, como
+> pide RN10.
 
 ## Orden de trabajo actual
 
-1. **Primero: funcionamiento local.** Usar el backend FastAPI con SQLite, migraciones Alembic y pruebas con dobles; conectar carga, SSE, decisiones y exportación para comprobar el recorrido de punta a punta. No requiere Docker ni PostgreSQL.
+1. **Primero: funcionamiento local.** El flujo de carga, SSE, decisiones y exportación ya está conectado a FastAPI/SQLite; revisar la evidencia registrada, resolver fallas pendientes y cerrar T19 con el equipo.
 2. **Después: proveedores reales.** Probar LLM cuando haya claves y cuota disponibles; registrar errores sin usar CV reales.
 3. **Al final: portabilidad y despliegue.** Arrancar Compose, validar migraciones en PostgreSQL y realizar despliegue solo después de aprobar el recorrido local.
 
-El backend ya tiene cobertura local de T14; el bloqueo para el recorrido visible de extremo a extremo es que las pantallas T15/T18 todavía trabajan con datos simulados y no consumen esas rutas. Las tareas de PostgreSQL y Docker no bloquean este hito local.
+El recorrido local ya conecta las pantallas T15/T18 con FastAPI. El registro con invitación, la adaptación con un CV sintético, las decisiones y ambas descargas se validaron en Edge con SQLite. PostgreSQL y Docker quedan para la etapa final.
 
 ## Responsables y cola de revisión
 
@@ -59,17 +68,17 @@ El backend ya tiene cobertura local de T14; el bloqueo para el recorrido visible
   - [x] Entrega recibida.
   - Evidencia (PR, commit, issue o prueba): Modelos y migraciones Alembic presentes, incluida `0005` para resultados y requisitos indeterminados. Las pruebas de migración pasan en SQLite; PostgreSQL no se ejecutó localmente. El workflow añadido contiene un job PostgreSQL pendiente de CI.
 
-- [ ] **T04 — Frontend base: React y Vite, rutas, login y diseño general**
+- [x] **T04 — Frontend base: React y Vite, rutas, login y diseño general**
   - Responsable: Arévalo.
   - Validar: Aplicación React/Vite con navegación, pantalla de login y diseño base.
   - [x] Entrega recibida.
-  - Evidencia (PR, commit, issue o prueba): React/Vite y pantallas de login, registro, carga, progreso y aprobación presentes. El build y ESLint pasan. La autenticación es demo y algunos enlaces a recuperar contraseña, privacidad y términos no tienen rutas declaradas en `src/App.jsx`. La vista previa de login incluye nombre, puntuación ATS y mejora cuantificada de ejemplo sin etiqueta de datos ficticios.
+  - Evidencia (PR, commit, issue o prueba): Edge verificó el registro con invitación válida e inválida y el login con contraseña válida e inválida contra FastAPI. Recuperación, privacidad y términos abren sus páginas. La configuración de Vite y CORS para una compilación está en el README. La página de recuperación informa que el restablecimiento aún no está disponible.
 
 - [ ] **T05 — Autenticación, roles y códigos de invitación (CU01)**
   - Responsable: Cruz. Depende de: `T01`.
   - Validar: Flujo de autenticación, roles y códigos de invitación funcional (CU01).
   - [x] Entrega recibida e integrada en Valencia (`b204740`).
-  - Evidencia (PR, commit, issue o prueba): Registro, login, JWT, `/me`, invitación obligatoria y protección de rutas; administración permite crear, listar y revocar invitaciones. `DELETE /api/v1/auth/cuenta` elimina la cuenta autenticada. Rutas probadas localmente; integración frontend corresponde a T19 y PostgreSQL a T03.
+  - Evidencia (PR, commit, issue o prueba): Registro, login, JWT, `/me`, invitación obligatoria y protección de rutas; administración permite crear, listar y revocar invitaciones. `DELETE /api/v1/auth/cuenta` elimina la cuenta autenticada. La rama de Albano registra la prueba local integrada; el comando `backend/bootstrap_admin.py` habilita el primer administrador en SQLite. PostgreSQL corresponde a T03.
 
 - [ ] **T06 — Adaptador de LLM con Gemini y respaldo en Groq**
   - Responsable: Centeno. Depende de: `T01`.
@@ -130,40 +139,40 @@ El backend ya tiene cobertura local de T14; el bloqueo para el recorrido visible
   - Validar: API de adaptaciones, decisiones y errores con límite de uso (CU03, CU04, CU06).
   - [x] Implementación local integrada.
   - [x] Criterios de API validados localmente con dobles.
-  - Evidencia (PR, commit, issue o prueba): `POST /api/v1/adaptaciones` recibe PDF/DOCX y emite progreso SSE; GET consulta con propiedad, PATCH persiste decisiones y POST exporta PDF/DOCX tras decisión final. Migración `0005` persiste resultados y requisitos indeterminados. TestClient cubre flujo, privacidad, rate limit, propiedad, exportación y errores sobre SQLite. Falta integración frontend, PostgreSQL y validación con proveedores reales (T19/T03/T06).
+  - Evidencia (PR, commit, issue o prueba): `POST /api/v1/adaptaciones` recibe PDF/DOCX y emite progreso SSE; GET consulta con propiedad, PATCH persiste decisiones y POST exporta PDF/DOCX tras decisión final. Migración `0005` persiste resultados y requisitos indeterminados. TestClient cubre flujo, privacidad, rate limit, propiedad, exportación y errores sobre SQLite. La rama de Albano registra el recorrido frontend local con FastAPI y un proveedor real. PostgreSQL y despliegue siguen pendientes.
 
-- [ ] **T15 — Pantalla de adaptación con progreso en vivo**
+- [x] **T15 — Pantalla de adaptación con progreso en vivo**
   - Responsable: Arévalo.
   - Validar: Pantalla de adaptación con actualización de progreso en vivo.
   - [x] Entrega recibida.
-  - Evidencia (PR, commit, issue o prueba): `Progreso.jsx` avanza por temporizador y presenta resultado simulado. `cvService.js` sabe consumir SSE, pero la página no lo llama y la carga no extrae el contenido del archivo para enviarlo como `cvTexto`; el backend tampoco recibe archivos para pasarlos al parser. El ejemplo simulado incluye puntaje y métricas inventadas, y una etapa promete métricas de impacto, lo que debe corregirse antes de una demostración con usuarios.
+  - Evidencia (PR, commit, issue o prueba): Edge envió un DOCX sintético y una oferta por multipart a FastAPI. La interfaz recibió el progreso por SSE, llegó al 100 % y recuperó el resultado tras recargar sin repetir la subida.
 
 - [ ] **T16 — Exportador a DOCX y PDF (CU07)**
   - Responsable: Nuñez.
   - Validar: Exportación de documentos a DOCX y PDF (CU07).
   - [x] Entrega recibida.
   - [x] Criterio validado localmente.
-  - Evidencia (PR, commit, issue o prueba): Exportador PDF/DOCX y servicio de aplicación implementados; pruebas de ida y vuelta, aplicación de cambios aprobados y migraciones pasan en la suite local. El frontend todavía no invoca este servicio.
+  - Evidencia (PR, commit, issue o prueba): Exportador PDF/DOCX y servicio de aplicación implementados; pruebas de ida y vuelta, aplicación de cambios aprobados y migraciones pasan en la suite local. El frontend consume el endpoint de exportación T14.
 
 - [ ] **T17 — Agente principal y eventos SSE**
   - Responsable: Centeno. Depende de: `T10`.
   - Validar: Agente principal integrado con emisión de eventos SSE.
   - [x] Entrega recibida.
-  - Evidencia (PR, commit, issue o prueba): `/api/adaptar` expone el pipeline mediante SSE y la prueba de ruta verifica progreso y resultado; el flujo T14 también usa el pipeline detrás de SSE. La suite completa pasa 120 pruebas. No se ha probado el recorrido extremo a extremo con proveedor real ni desde la interfaz.
+  - Evidencia (PR, commit, issue o prueba): `/api/adaptar` expone el pipeline mediante SSE y la prueba de ruta verifica progreso y resultado; el flujo T14 también usa el pipeline detrás de SSE. La suite completa actual pasa 126 pruebas. La rama de Albano registra un recorrido integrado local en Edge; T19 permanece abierto para revisión del equipo.
 
 ### Etapa 3. Integración
 
-- [ ] **T18 — Aprobación o rechazo de cada cambio y exportación en la interfaz**
+- [x] **T18 — Aprobación o rechazo de cada cambio y exportación en la interfaz**
   - Responsable: Arévalo. Depende de: `T13`.
   - Validar: Interfaz que permite aprobar/rechazar individualmente los cambios y exportar.
   - [x] Entrega recibida.
-  - Evidencia (PR, commit, issue o prueba): `Aprobar.jsx` permite aceptar/descartar cambios y descargar TXT, pero usa resultado simulado. No consume cambios del backend ni exporta DOCX/PDF vía API. El resultado de demostración contiene afirmaciones y métricas que no proceden del CV, por lo que no debe presentarse como una adaptación real.
+  - Evidencia (PR, commit, issue o prueba): Edge aprobó una propuesta y rechazó otra. Las decisiones se conservaron tras recargar. La misma sesión descargó PDF y DOCX generados por FastAPI y verificó sus firmas de archivo.
 
 - [ ] **T19 — Integración extremo a extremo y corrección de fallas**
   - Responsable: Todos (incluido **Valencia / YO**). Depende de: `T17`.
   - Validar: Flujo completo probado de extremo a extremo y fallas de integración corregidas.
   - [ ] Entrega recibida / aportes completados.
-  - Evidencia (PR, commit, issue o prueba): Pruebas TestClient recorren `/api/adaptar` con pipeline real y LLM simulado, validando CORS, token, rate limit y entrada. T14 añade pruebas de flujo persistido con pipeline simulado. La suite backend actual tiene 120 pruebas. T19 sigue abierta: la interfaz aún opera en modo demo y no se conecta al backend; falta integración conjunta del recorrido frontend. La auditoría de UI está en `../anti-slop/audit-001-2026-12-01.md`; las correcciones esperan aprobación.
+  - Evidencia (PR, commit, issue o prueba): Pruebas TestClient recorren `/api/adaptar` con pipeline real y LLM simulado, validando CORS, token, rate limit y entrada. T14 añade pruebas de flujo persistido con pipeline simulado. La suite backend actual tiene 126 pruebas. La rama de Albano registra el recorrido local del frontend contra FastAPI y SQLite; T19 sigue abierto para revisar los resultados y completar aportes del equipo.
 
 - [ ] **T20 — Despliegue: Cloudflare Pages, Render con Docker y Neon**
   - Responsable: Centeno / Nuñez. Depende de: `T19`.
@@ -175,13 +184,13 @@ El backend ya tiene cobertura local de T14; el bloqueo para el recorrido visible
   - Responsable: **Valencia (YO)**. Depende de: `T19`.
   - Validar: Carta de presentación y simulador funcionales, si se priorizan después del núcleo.
   - [ ] Implementación propia completada.
-  - Evidencia (PR, commit, issue o prueba): No hay implementación funcional. Se mantiene pospuesta hasta completar T19 y acordar alcance; continúa siendo deseable y no bloquea el núcleo.
+  - Evidencia (PR, commit, issue o prueba): API y pantalla `/preparacion` integradas en `Valencia` y `main`, con pruebas, recorrido en navegador con LLM simulado y un recorrido por API con Gemini y CV sintético. Pendiente de revisión del equipo.
 
-- [ ] **T22 — Pulido de la interfaz, versión para celular y aviso de arranque en frío**
+- [x] **T22 — Pulido de la interfaz, versión para celular y aviso de arranque en frío**
   - Responsable: Arévalo.
   - Validar: Interfaz pulida, adaptable a celular y con aviso de arranque en frío.
   - [x] Entrega recibida.
-  - Evidencia (PR, commit, issue o prueba): El aviso de arranque en frío existe y hay media queries en las hojas CSS. No se hizo recorrido visual en tamaños móviles ni prueba de usabilidad.
+  - Evidencia (PR, commit, issue o prueba): Se revisaron visualmente las pantallas a 390 px y se midió el diseño a 320, 390, 768 y 1440 px. Se ajustaron el contraste y los controles táctiles de contraseña y decisiones. FastAPI respondió al chequeo de salud en 5.7 s desde un proceso nuevo. Edge mostró el aviso de espera al demorar la primera solicitud de login 4.5 s y completó la sesión contra FastAPI.
 
 - [ ] **T23 — Congelar funcionalidades, actualizar README y registro de IA**
   - Responsable: Todos (incluido **Valencia / YO**). Depende de: `T19`.
@@ -196,7 +205,7 @@ El backend ya tiene cobertura local de T14; el bloqueo para el recorrido visible
   - Validar: Pruebas unitarias y de integración ejecutadas, con resultados registrados.
   - [x] Entrega recibida / aportes completados.
   - [x] Criterio validado localmente.
-  - Evidencia (PR, commit, issue o prueba): `python -m pytest -q` pasó 120 pruebas y `compileall` completó. Incluye parser/exportador, SQLite, aislamiento de propietario, pipeline y LLM simulados, migraciones y rutas SSE; Compose valida su configuración. No equivale a una prueba en vivo con PostgreSQL, proveedores LLM ni interfaz completa.
+  - Evidencia (PR, commit, issue o prueba): `python -m pytest -q` pasó 126 pruebas y `compileall` completó. Incluye bootstrap local de administrador, parser/exportador, SQLite, aislamiento de propietario, pipeline y LLM simulados, migraciones y rutas SSE. No equivale a una prueba con PostgreSQL ni al despliegue.
 
 - [ ] **T25 — Pruebas de errores y seguridad: 403, 404, 429, 502 y 504, enmascarado y aislamiento**
   - Responsable: Cruz. Depende de: `T23`.
@@ -208,7 +217,7 @@ El backend ya tiene cobertura local de T14; el bloqueo para el recorrido visible
   - Responsable: **Valencia (YO)**. Depende de: `T23`.
   - Validar: Tres repeticiones por caso con el LLM; puntajes y resultados del verificador registrados.
   - [ ] Implementación propia completada.
-  - Evidencia (PR, commit, issue o prueba): `backend/evaluacion_llm.py` admite de 1 a 3 repeticiones por caso y genera informes versión 3 que registran puntaje preliminar, requisitos cumplidos, indeterminados y brechas por repetición, con promedio/mínimo/máximo por caso. El informe completo histórico está en `backend/evaluacion_llm_resultados_2026-12-01_completa_v2.json`: seis ejecuciones completadas, 40 llamadas al adaptador, 13 respaldos de Groq tras HTTP 429 de Gemini, ocho cambios propuestos, cero bloqueados y cuatro reintentos. El histórico incluye proveedor por intento y no guarda prompts ni respuestas crudas; se generó antes de integrar T11, por lo que permanece con `puntaje_ats: null`. En la validación anterior la suite pasó 106 pruebas; no se repitieron llamadas LLM. La suite actual pasa 120 pruebas.
+  - Evidencia (PR, commit, issue o prueba): `backend/evaluacion_llm.py` admite de 1 a 3 repeticiones por caso y genera informes versión 3 que registran puntaje preliminar, requisitos cumplidos, indeterminados y brechas por repetición, con promedio/mínimo/máximo por caso. El informe completo histórico está en `backend/evaluacion_llm_resultados_2026-12-01_completa_v2.json`: seis ejecuciones completadas, 40 llamadas al adaptador, 13 respaldos de Groq tras HTTP 429 de Gemini, ocho cambios propuestos, cero bloqueados y cuatro reintentos. El histórico incluye proveedor por intento y no guarda prompts ni respuestas crudas; se generó antes de integrar T11, por lo que permanece con `puntaje_ats: null`. No se repitieron llamadas LLM en esta actualización. La suite actual pasa 126 pruebas.
 
 - [ ] **T27 — Pruebas de rendimiento y de despliegue en la nube**
   - Responsable: Centeno. Depende de: `T23`.
@@ -220,13 +229,13 @@ El backend ya tiene cobertura local de T14; el bloqueo para el recorrido visible
   - Responsable: Arévalo. Depende de: `T23`.
   - Validar: Pruebas de usabilidad y comportamiento en celular registradas.
   - [ ] Entrega recibida.
-  - Evidencia (PR, commit, issue o prueba): No hay registro de pruebas de usabilidad/celular; solo existen estilos responsivos sin verificación manual.
+  - Evidencia (PR, commit, issue o prueba): Recorrido local en Edge con pantalla táctil emulada. Se probaron navegación, alternancia de visibilidad de contraseña, invitación y credenciales incorrectas, archivo no admitido, progreso, recarga, decisiones persistidas y descarga en ambos formatos. Sin desbordamiento horizontal a 320, 390, 768 y 1440 px. Queda pendiente la prueba en teléfono físico con usuarios.
 
 - [ ] **T29 — Corrección de errores críticos, ensayo de la demostración y entrega**
   - Responsable: Todos (incluido **Valencia / YO**). Depende de: `T24`.
   - Validar: Errores críticos corregidos, demostración ensayada y entrega preparada.
   - [ ] Entrega recibida / aportes completados.
-  - Evidencia (PR, commit, issue o prueba): La suite local y el frontend pasan build/lint, pero aún no se ensayó la demostración integral. T19 y ocho hallazgos UI pendientes impiden cerrar la entrega.
+  - Evidencia (PR, commit, issue o prueba): El recorrido local pasó en Edge. La demostración formal y el cierre de la entrega siguen pendientes.
 
 ## Hitos de control
 
@@ -253,12 +262,12 @@ Aplicar a cada entrega, sin necesidad de crear una actividad nueva:
 
 | ID | Responsable | Bloqueo / observación | Acción pendiente |
 | --- | --- | --- | --- |
-| T05 | Cruz / Valencia | Backend implementa registro, JWT, roles, gestión de invitaciones y borrado de cuenta; la UI sigue en demo. | Integrar autenticación real en el frontend dentro de T19. |
+| T05 | Cruz / Valencia | El frontend usa el registro con invitación y login de FastAPI. | Mantener la verificación del recorrido dentro de T19. |
 | T09 | Cruz | El enmascarador detecta patrones conocidos, pero no garantiza cobertura de toda PII. | Acordar alcance de RF10 y validar antes de usar CV reales con LLM. |
 | T11 | Cruz / Valencia | Ponderación y rúbrica implementadas; el resultado sigue siendo preliminar hasta validar la interpretación completa de RN09. | Revisar con el equipo las equivalencias explícitas de nivel/formación y validar RN09 antes de exponer puntaje ATS definitivo. |
-| T14/T15/T18 | Cruz / Arévalo / Valencia | Backend T14 funciona localmente con SQLite y pipeline simulado; frontend aún no lo consume. | Completar primero la conexión local de carga, SSE, decisiones y exportación; dejar PostgreSQL y Docker para la etapa final. |
-| T04/T15/T18 | Arévalo / equipo | La interfaz muestra datos y resultados de ejemplo sin rotularlos como ficticios. La auditoría 001 registra este y otros hallazgos. | Revisar los números aprobados de `../anti-slop/audit-001-2026-12-01.md` antes de cambiar la UI. |
-| T10 | Centeno / Valencia | `OrchestratorService` existe, pero el pipeline usa su propia coordinación. | Acordar si se integra el servicio técnico o se ajusta el alcance de T10. |
+| T14/T15/T18 | Cruz / Arévalo / Valencia | Carga, SSE, decisiones y exportación pasaron en navegador con FastAPI y SQLite. | Validar PostgreSQL y Docker en la etapa final. |
+| T04/T15/T18 | Arévalo / equipo | El recorrido obtiene las propuestas desde la API y la navegación de acceso y ayuda tiene rutas declaradas. | Usar un CV sintético al ensayar la demo. |
+| T10 | Centeno / Valencia | Resuelto: orquestador integrado en el pipeline con límites de RN10. | Revisar la decisión D9 del reparto. |
 | T01/T03/T20 | Nuñez / Centeno | El scaffolding y `docker compose config --quiet` están listos; no se ha iniciado Docker ni validado PostgreSQL. Es una verificación de etapa final, no un bloqueo del flujo local con SQLite. | Posponer arranque de contenedores, migración PostgreSQL y despliegue hasta aprobar el recorrido local. |
 | T23 | Valencia / equipo | README, contrato y cronograma actualizados para el avance local; el registro del equipo sigue incompleto. | Cada responsable debe registrar su uso de IA; acordar congelamiento después de validar T19. |
 

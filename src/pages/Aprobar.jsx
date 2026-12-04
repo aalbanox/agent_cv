@@ -114,7 +114,7 @@ export default function Aprobar() {
     setActionError('');
     setIsAcceptingAll(true);
     const porAprobar = cambios.filter(
-      (cambio) => cambio.estado !== 'aprobado' && canApprove(cambio),
+      (cambio) => cambio.estado === 'propuesto' && canApprove(cambio),
     );
 
     try {
@@ -162,9 +162,9 @@ export default function Aprobar() {
 
   const aprobados = cambios.filter((cambio) => cambio.estado === 'aprobado').length;
   const porDecidir = cambios.some((cambio) => !isFinalState(cambio.estado));
-  const puedeExportar = cambios.length > 0 && !porDecidir && aprobados > 0;
+  const puedeExportar = !porDecidir && pendingChangeIds.length === 0 && !isAcceptingAll;
   const pendientesAprobables = cambios.some(
-    (cambio) => cambio.estado !== 'aprobado' && canApprove(cambio),
+    (cambio) => cambio.estado === 'propuesto' && canApprove(cambio),
   );
 
   return (
@@ -226,7 +226,7 @@ export default function Aprobar() {
                 onClick={aceptarTodas}
                 disabled={!pendientesAprobables || isAcceptingAll || pendingChangeIds.length > 0}
               >
-                {isAcceptingAll ? 'Guardando...' : 'Aceptar cambios aprobables'}
+                {isAcceptingAll ? 'Guardando...' : 'Aceptar propuestas pendientes'}
               </button>
             </div>
           )}
@@ -340,8 +340,14 @@ export default function Aprobar() {
               {porDecidir
                 ? 'Decide cada cambio antes de exportar.'
                 : aprobados === 0
-                  ? 'Aprueba al menos un cambio para descargar el CV adaptado.'
+                  ? 'El archivo conservará el contenido original del CV.'
                   : 'La descarga incluirá los cambios aprobados.'}
+            </p>
+
+            <p className="aprobar-next">
+              <Link to="/preparacion" state={{ adaptacionId }}>
+                Preparar carta y entrevista
+              </Link>
             </p>
 
             <footer className="aprobar-actions">

@@ -6,7 +6,7 @@
   --bg-subtle: #fafaf8;
   --ink-primary: #18181b;
   --ink-secondary: #52525b;
-  --ink-muted: #71717a;
+  --ink-muted: #686871;
   --border-light: #e4e4e7;
   --border-strong: #d4d4d8;
   --accent-forest: #1b4332;
@@ -33,6 +33,16 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+.server-wait-notice {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--accent-forest);
+  background-color: var(--accent-forest-bg);
+  color: var(--ink-primary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .app-topbar {
   min-height: 76px;
   padding: 0 6.5%;
@@ -45,6 +55,7 @@ body {
 }
 
 .app-brand {
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -84,6 +95,7 @@ body {
 }
 
 .app-logout {
+  min-height: 44px;
   padding: 7px 0;
   border: 0;
   background: transparent;

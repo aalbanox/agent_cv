@@ -3,7 +3,10 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { cerrarSesion } from '../services/authService';
 import { ejecutarOptimizacionCV } from '../services/cvService';
 import { safeGetStoredUser } from '../utils/storage';
+import ServerWaitNotice from '../components/ServerWaitNotice';
 import './Progreso.css';
+
+const MENSAJE_CONEXION = 'Conectando con el servidor…';
 
 const ETAPAS = [
   'Recibiendo la solicitud',
@@ -22,16 +25,19 @@ export default function Progreso() {
       ? state
       : null;
   });
+  const adaptacionId = location.state?.adaptacionId || '';
+  const isComplete = Boolean(adaptacionId);
+  const nombreArchivo = location.state?.nombreArchivo || solicitud?.archivoCV.name;
   const [etapa, setEtapa] = useState(0);
-  const [mensaje, setMensaje] = useState('Conectando con la API local...');
-  const [isLoading, setIsLoading] = useState(true);
-  const [isComplete, setIsComplete] = useState(false);
-  const [adaptacionId, setAdaptacionId] = useState('');
+  const [mensaje, setMensaje] = useState(MENSAJE_CONEXION);
+  const [isLoading, setIsLoading] = useState(!isComplete);
   const [storageWarning, setStorageWarning] = useState('');
   const [error, setError] = useState('');
   const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
+    if (isComplete) return undefined;
+
     if (!solicitud) {
       navigate('/subir-cv', { replace: true });
       return undefined;
@@ -42,9 +48,8 @@ export default function Progreso() {
     const timer = window.setTimeout(async () => {
       setIsLoading(true);
       setError('');
-      setIsComplete(false);
       setEtapa(0);
-      setMensaje('Conectando con la API local...');
+      setMensaje(MENSAJE_CONEXION);
 
       try {
         const result = await ejecutarOptimizacionCV({
@@ -59,9 +64,10 @@ export default function Progreso() {
         });
         if (!active) return;
 
-        setAdaptacionId(result.adaptacionId);
-        setIsComplete(true);
-        setMensaje('La propuesta está lista para revisar.');
+        navigate('/progreso', {
+          replace: true,
+          state: { adaptacionId: result.adaptacionId, nombreArchivo: solicitud.archivoCV.name },
+        });
         try {
           sessionStorage.setItem('adaptacionActualId', result.adaptacionId);
         } catch {
@@ -80,14 +86,14 @@ export default function Progreso() {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [solicitud, navigate, retryCount]);
+  }, [isComplete, solicitud, navigate, retryCount]);
 
   const handleLogout = () => {
     cerrarSesion();
     navigate('/login', { replace: true });
   };
 
-  const progreso = Math.round((etapa / ETAPAS.length) * 100);
+  const progreso = isComplete ? 100 : Math.round((etapa / ETAPAS.length) * 100);
 
   return (
     <div className="progreso-page">
@@ -126,10 +132,9 @@ export default function Progreso() {
           <span className="progreso-eyebrow">{isComplete ? 'Lista para revisar' : 'Adaptación en curso'}</span>
           <h1 id="progreso-title">Preparando tu propuesta.</h1>
           <p className="progreso-intro" aria-live="polite">
-            {solicitud
-              ? `Archivo: ${solicitud.archivoCV.name}. ${mensaje}`
-              : 'No hay una solicitud activa.'}
+            {nombreArchivo ? `Archivo: ${nombreArchivo}. ${isComplete ? 'La propuesta está lista para revisar.' : mensaje}` : 'No hay una solicitud activa.'}
           </p>
+          {isLoading && !isComplete && mensaje === MENSAJE_CONEXION && <ServerWaitNotice />}
 
           <div
             className="progreso-meter"

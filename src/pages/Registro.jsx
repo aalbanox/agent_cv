@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { registrarUsuario } from '../services/authService';
+import ServerWaitNotice from '../components/ServerWaitNotice';
 import './Login.css';
 
 export default function Registro() {
@@ -88,6 +89,7 @@ export default function Registro() {
           </div>
 
           <form onSubmit={handleSubmit} className="login-form" noValidate>
+            {isLoading && <ServerWaitNotice />}
             <div className="login-field">
               <label htmlFor="registro-nombre">Nombre completo</label>
               <input

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { loginUsuario } from '../services/authService';
+import ServerWaitNotice from '../components/ServerWaitNotice';
 import './Login.css';
 
 export default function Login() {
@@ -74,6 +75,7 @@ export default function Login() {
           </div>
 
           <form onSubmit={handleSubmit} className="login-form" noValidate>
+            {isLoading && <ServerWaitNotice />}
             <div className="login-field">
               <label htmlFor="login-email">Correo electrónico</label>
               <input

@@ -62,7 +62,8 @@ def setup(repo):
 
 def test_schema_and_ownership(db):
     session,a,b,engine=db
-    assert len(set(inspect(engine).get_table_names())-{'alembic_version'}) == 15
+    # 15 entidades del documento y 3 de apoyo: ejecuciones, carreras y previas.
+    assert len(set(inspect(engine).get_table_names())-{'alembic_version'}) == 18
     cv,offer,ad=setup(a)
     assert b.get(m.CV,cv.id) is None and not b.delete(m.CV,cv.id)
     assert b.list(m.Adaptacion)==[]

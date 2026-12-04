@@ -12,6 +12,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from agente_cv.api.routes import (
+    reservar_cuota_legada,
     InMemoryRateLimiter,
     get_pipeline,
     verify_access_and_rate_limit,
@@ -65,6 +66,7 @@ class TestT19ProductionAPI(unittest.TestCase):
         app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
             id="usuario-prueba"
         )
+        app.dependency_overrides[reservar_cuota_legada] = lambda: _CuotaFalsa
         app.dependency_overrides[get_pipeline] = _FakePipeline
         payload = {"cv_texto": "Experiencia", "oferta_texto": "Desarrollador"}
 
@@ -121,3 +123,8 @@ class TestT19ProductionAPI(unittest.TestCase):
         self.assertTrue(
             any(error["loc"][-1] == "cv_texto" for error in response.json()["detail"])
         )
+
+
+class _CuotaFalsa:
+    def cerrar(self, *_):
+        pass

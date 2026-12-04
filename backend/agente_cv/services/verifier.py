@@ -1,4 +1,6 @@
 import json
+import re
+import unicodedata
 from pydantic import BaseModel, Field, field_validator
 from agente_cv.ports.llm import LLMPort
 from agente_cv.schemas.analysis import CVAnalizado
@@ -32,6 +34,50 @@ class _CorreccionPropuesta(BaseModel):
         if not cleaned:
             raise ValueError("La corrección debe incluir texto_propuesto y fuente.")
         return cleaned
+
+
+# Secciones que pueden reunir habilidades listadas en otra parte del CV.
+_SECCIONES_DE_SINTESIS = ("habilidad", "competencia", "tecnolog", "herramienta",
+                          "resumen", "perfil", "skill", "summary", "profile")
+
+
+def _plano(texto: str) -> str:
+    sin_tildes = unicodedata.normalize("NFKD", texto.casefold())
+    return "".join(c for c in sin_tildes if not unicodedata.combining(c))
+
+
+def _menciona(texto: str, termino: str) -> bool:
+    patron = rf"(?<![\w+#]){re.escape(_plano(termino))}(?![\w+#])"
+    return re.search(patron, _plano(texto)) is not None
+
+
+def habilidades_trasladadas(
+    cambio: CambioPropuesto,
+    cv_analizado: CVAnalizado,
+    respuestas_usuario: list[RespuestaAclaratoria] | tuple[RespuestaAclaratoria, ...],
+) -> list[str]:
+    """Habilidades del CV que el cambio añade a un fragmento que no las menciona.
+
+    Que figuren en la lista de habilidades no prueba dónde se usaron.
+    """
+    if any(clave in _plano(cambio.seccion) for clave in _SECCIONES_DE_SINTESIS):
+        return []
+    respaldo = " | ".join([cambio.texto_original, *(r.respuesta for r in respuestas_usuario)])
+    return [
+        habilidad
+        for habilidad in cv_analizado.habilidades_detectadas
+        if _menciona(cambio.texto_propuesto, habilidad) and not _menciona(respaldo, habilidad)
+    ]
+
+
+def resumir_verificacion(cambios: list[CambioVerificado]) -> ResultadoVerificacion:
+    propuestos = sum(1 for cambio in cambios if cambio.estado == "propuesto")
+    return ResultadoVerificacion(
+        cambios=cambios,
+        total_propuestos=propuestos,
+        total_bloqueados=len(cambios) - propuestos,
+        total_reintentos=sum(cambio.reintentos for cambio in cambios),
+    )
 
 
 class ChangeVerifier:
@@ -73,6 +119,7 @@ class ChangeVerifier:
 
         ultimo_nivel = 3
         ultima_razon = ""
+        sin_respaldo: list[str] = []
 
         for intento in range(self.max_reintentos + 1):
             faltantes = missing_placeholders(actual.texto_original, actual.texto_propuesto)
@@ -84,6 +131,15 @@ class ChangeVerifier:
                     afirmaciones_no_respaldadas=faltantes,
                     sugerencia_correccion="Restaurar exactamente los marcadores entre corchetes.",
                 )
+            elif trasladadas := habilidades_trasladadas(actual, cv_analizado, respuestas_usuario):
+                lista = ", ".join(trasladadas)
+                evaluacion = EvaluacionFidelidadLLM(
+                    nivel_fidelidad=2,
+                    es_fiel=False,
+                    razon=f"El CV no relaciona estas habilidades con este fragmento: {lista}.",
+                    afirmaciones_no_respaldadas=trasladadas,
+                    sugerencia_correccion=f"Quitar del texto: {lista}.",
+                )
             else:
                 evaluacion = self._evaluate_with_llm(
                     actual,
@@ -94,6 +150,7 @@ class ChangeVerifier:
 
             ultimo_nivel = evaluacion.nivel_fidelidad
             ultima_razon = evaluacion.razon
+            sin_respaldo = list(evaluacion.afirmaciones_no_respaldadas)
 
             aprobable = (
                 evaluacion.nivel_fidelidad <= max_nivel_permitido
@@ -132,34 +189,43 @@ class ChangeVerifier:
             reintentos=self.max_reintentos,
             estado="bloqueado",
             razon_verificacion=ultima_razon,
+            afirmaciones_no_respaldadas=sin_respaldo,
+        )
+
+    def evaluar_texto(
+        self,
+        *,
+        fuente: str,
+        texto: str,
+        seccion: str,
+        cv_analizado: CVAnalizado,
+        respuestas_usuario: tuple[RespuestaAclaratoria, ...] = (),
+        rigor: ModoRigor = "moderado",
+        system_instruction: str | None = None,
+    ) -> EvaluacionFidelidadLLM:
+        """Verifica texto generado fuera del CV, como carta o preguntas (RN19)."""
+        return self._evaluate_with_llm(
+            CambioPropuesto(
+                seccion=seccion, texto_original=fuente, texto_propuesto=texto, fuente=fuente
+            ),
+            cv_analizado=cv_analizado,
+            respuestas_usuario=respuestas_usuario,
+            rigor=rigor,
+            system_instruction=system_instruction,
         )
 
     def verify_all(self, data: VerificacionInput) -> ResultadoVerificacion:
-        verificados: list[CambioVerificado] = []
-        total_propuestos = 0
-        total_bloqueados = 0
-        total_reintentos = 0
-
-        for cambio in data.cambios:
-            verificado = self.verify_change(
-                cambio,
-                texto_enmascarado=data.texto_enmascarado,
-                cv_analizado=data.cv_analizado,
-                respuestas_usuario=data.respuestas_usuario,
-                rigor=data.rigor,
-            )
-            verificados.append(verificado)
-            total_reintentos += verificado.reintentos
-            if verificado.estado == "propuesto":
-                total_propuestos += 1
-            else:
-                total_bloqueados += 1
-
-        return ResultadoVerificacion(
-            cambios=verificados,
-            total_propuestos=total_propuestos,
-            total_bloqueados=total_bloqueados,
-            total_reintentos=total_reintentos,
+        return resumir_verificacion(
+            [
+                self.verify_change(
+                    cambio,
+                    texto_enmascarado=data.texto_enmascarado,
+                    cv_analizado=data.cv_analizado,
+                    respuestas_usuario=data.respuestas_usuario,
+                    rigor=data.rigor,
+                )
+                for cambio in data.cambios
+            ]
         )
 
     def _evaluate_with_llm(
@@ -169,6 +235,7 @@ class ChangeVerifier:
         cv_analizado: CVAnalizado,
         respuestas_usuario: list[RespuestaAclaratoria] | tuple[RespuestaAclaratoria, ...],
         rigor: ModoRigor,
+        system_instruction: str | None = None,
     ) -> EvaluacionFidelidadLLM:
         payload = {
             "rigor": rigor,
@@ -189,7 +256,7 @@ class ChangeVerifier:
             self.llm,
             prompt=prompt,
             esquema=EvaluacionFidelidadLLM,
-            system_instruction=VERIFIER_SYSTEM_INSTRUCTION,
+            system_instruction=system_instruction or VERIFIER_SYSTEM_INSTRUCTION,
         )
 
     def _retry_change(
