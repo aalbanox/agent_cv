@@ -1,7 +1,6 @@
 import { apiRequest, getAuthHeaders } from './apiClient';
+import { prepararSolicitudAdaptacion } from '../utils/solicitudAdaptacion';
 
-const MAX_FILE_SIZE = 5 * 1024 * 1024;
-const ALLOWED_EXTENSIONS = new Set(['pdf', 'docx']);
 const CHANGE_STATES = new Set(['propuesto', 'aprobado', 'rechazado', 'bloqueado']);
 const PROGRESS_STAGES = {
   iniciando: 0,
@@ -15,36 +14,6 @@ const requiredString = (value, label) => {
     throw new Error(`La API devolvió un cambio sin ${label}.`);
   }
   return value;
-};
-
-export const validarSolicitudAdaptacion = (archivoCV, ofertaTexto) => {
-  if (
-    !archivoCV ||
-    typeof archivoCV.name !== 'string' ||
-    typeof archivoCV.size !== 'number' ||
-    !Number.isFinite(archivoCV.size) ||
-    archivoCV.size < 0
-  ) {
-    throw new Error('Selecciona un archivo de CV.');
-  }
-
-  const extension = archivoCV.name.split('.').pop().toLowerCase();
-  if (!ALLOWED_EXTENSIONS.has(extension)) {
-    throw new Error('El archivo debe ser PDF o DOCX.');
-  }
-  if (archivoCV.size > MAX_FILE_SIZE) {
-    throw new Error('El archivo no puede superar los 5 MB.');
-  }
-
-  const cleanOfertaTexto = typeof ofertaTexto === 'string' ? ofertaTexto.trim() : '';
-  if (!cleanOfertaTexto) {
-    throw new Error('Pega la descripción de la oferta laboral.');
-  }
-  if (cleanOfertaTexto.length > 100_000) {
-    throw new Error('La descripción de la oferta no puede superar los 100 000 caracteres.');
-  }
-
-  return { archivoCV, ofertaTexto: cleanOfertaTexto };
 };
 
 const normalizarCambio = (raw) => {
@@ -88,6 +57,9 @@ export const normalizarAdaptacion = (raw) => {
       ? raw.resultado.puesto_detectado
       : '',
     cambios: raw.resultado.cambios.map(normalizarCambio),
+    explicacion: raw.explicacion ?? null,
+    preguntas: Array.isArray(raw.preguntas) ? raw.preguntas : [],
+    rigor: raw.opciones?.rigor ?? 'moderado',
   };
 };
 
@@ -109,25 +81,15 @@ const parseSseEvent = (rawEvent) => {
   }
 };
 
-export const ejecutarOptimizacionCV = async ({
-  archivoCV,
-  ofertaTexto,
-  onProgress,
-  signal,
-}) => {
-  const solicitud = validarSolicitudAdaptacion(archivoCV, ofertaTexto);
-  const formData = new FormData();
-  formData.append('cv_archivo', solicitud.archivoCV);
-  formData.append('oferta_texto', solicitud.ofertaTexto);
-  formData.append('rigor', 'moderado');
-  formData.append('idioma', 'es');
-
-  const response = await apiRequest('/api/v1/adaptaciones', {
-    method: 'POST',
-    headers: getAuthHeaders(),
-    body: formData,
-    signal,
-  });
+export const ejecutarOptimizacionCV = async ({ solicitud, onProgress, signal }) => {
+  const { adaptacionBaseId, respuestas } = solicitud;
+  const headers = getAuthHeaders();
+  const path = adaptacionBaseId
+    ? `/api/v1/adaptaciones/${encodeURIComponent(adaptacionBaseId)}/respuestas`
+    : '/api/v1/adaptaciones';
+  const body = adaptacionBaseId ? JSON.stringify({ respuestas }) : prepararSolicitudAdaptacion(solicitud);
+  if (adaptacionBaseId) headers['Content-Type'] = 'application/json';
+  const response = await apiRequest(path, { method: 'POST', headers, body, signal });
   if (!response.body) {
     throw new Error('La API no abrió el flujo de progreso.');
   }
@@ -250,8 +212,6 @@ export const exportarAdaptacion = async (adaptacionId, formato) => {
       body: JSON.stringify({
         formato,
         plantilla: 'clasica',
-        idioma: 'es',
-        longitud: 'original',
       }),
     },
   );

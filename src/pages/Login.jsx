@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { loginUsuario } from '../services/authService';
 import ServerWaitNotice from '../components/ServerWaitNotice';
 import './Login.css';
 
 export default function Login() {
   const navigate = useNavigate();
+  const { state } = useLocation();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -75,6 +76,7 @@ export default function Login() {
           </div>
 
           <form onSubmit={handleSubmit} className="login-form" noValidate>
+            {state?.sesionVencida && <p className="login-error" role="status">Tu sesión venció. Vuelve a iniciar sesión.</p>}
             {isLoading && <ServerWaitNotice />}
             <div className="login-field">
               <label htmlFor="login-email">Correo electrónico</label>

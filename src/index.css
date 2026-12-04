@@ -79,6 +79,35 @@ body {
   letter-spacing: -0.02em;
 }
 
+.app-navigation {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+
+.app-navigation a {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px;
+  min-height: 44px;
+  color: var(--ink-secondary);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.app-navigation a[aria-current="page"],
+.app-navigation a:hover {
+  color: var(--ink-primary);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.app-navigation a:focus-visible {
+  outline: 2px solid var(--accent-forest);
+  outline-offset: 2px;
+}
+
 .app-account {
   display: flex;
   align-items: center;
@@ -114,7 +143,15 @@ body {
 @media (max-width: 680px) {
   .app-topbar {
     min-height: 66px;
-    padding: 0 20px;
+    padding: 0 16px;
+    column-gap: 12px;
+    row-gap: 0;
+    flex-wrap: wrap;
+  }
+
+  .app-navigation {
+    order: 1;
+    flex-basis: 100%;
   }
 
   .app-account {
@@ -123,5 +160,20 @@ body {
 
   .app-account-email {
     display: none;
+  }
+}
+
+:where(a, button, summary, input, select, textarea):focus-visible {
+  outline: 2px solid var(--accent-forest);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
   }
 }

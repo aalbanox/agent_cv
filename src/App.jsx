@@ -6,12 +6,10 @@ import Progreso from "./pages/Progreso";
 import Aprobar from "./pages/Aprobar";
 import InfoPage from "./pages/InfoPage";
 import Preparacion from "./pages/Preparacion";
+import Historial from "./pages/Historial";
+import MisDatos from "./pages/MisDatos";
 
-// Componente para proteger rutas privadas
-function RutaProtegida({ children }) {
-  const token = localStorage.getItem("token");
-  return token ? children : <Navigate to="/login" replace />;
-}
+import RutaProtegida from "./components/RutaProtegida";
 
 export default function App() {
   return (
@@ -55,6 +53,8 @@ export default function App() {
             </RutaProtegida>
           }
         />
+        <Route path="/historial" element={<RutaProtegida><Historial /></RutaProtegida>} />
+        <Route path="/mis-datos" element={<RutaProtegida><MisDatos /></RutaProtegida>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

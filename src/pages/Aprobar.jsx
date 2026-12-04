@@ -5,21 +5,24 @@ import {
   decidirCambio,
   exportarAdaptacion,
 } from '../services/cvService';
-import { cerrarSesion } from '../services/authService';
-import { safeGetStoredUser } from '../utils/storage';
+import AppTopbar from '../components/AppTopbar';
+import DetalleRequisitos from '../components/DetalleRequisitos';
+import PreguntasAdaptacion from '../components/PreguntasAdaptacion';
+import RequisitosActualizados from '../components/RequisitosActualizados';
 import './Aprobar.css';
+import './Postulante.css';
 
 const isFinalState = (estado) => ['aprobado', 'rechazado', 'bloqueado'].includes(estado);
-const canApprove = (cambio) =>
+const canApprove = (cambio, rigor) =>
   cambio.estado !== 'bloqueado' &&
   typeof cambio.nivelFidelidad === 'number' &&
-  cambio.nivelFidelidad <= 1 &&
+  cambio.nivelFidelidad <= (rigor === 'estricto' ? 0 : 1) &&
   Boolean(cambio.fuente.trim());
 
-const getStateLabel = (cambio) => {
+const getStateLabel = (cambio, rigor) => {
   if (cambio.estado === 'aprobado') return 'Cambio aceptado';
   if (cambio.estado === 'rechazado') return 'Cambio descartado';
-  if (cambio.estado === 'bloqueado' || !canApprove(cambio)) return 'No se puede aprobar';
+  if (cambio.estado === 'bloqueado' || !canApprove(cambio, rigor)) return 'No se puede aprobar';
   return 'Pendiente de revisión';
 };
 
@@ -29,7 +32,6 @@ const cleanFilename = (name, formato) =>
 export default function Aprobar() {
   const navigate = useNavigate();
   const location = useLocation();
-  const usuario = safeGetStoredUser();
   const [adaptacionId] = useState(() => {
     if (typeof location.state?.adaptacionId === 'string') return location.state.adaptacionId;
     try {
@@ -46,6 +48,7 @@ export default function Aprobar() {
   const [pendingChangeIds, setPendingChangeIds] = useState([]);
   const [isAcceptingAll, setIsAcceptingAll] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [revisionRequisitos, setRevisionRequisitos] = useState(0);
   const [formato, setFormato] = useState('pdf');
   const [isExporting, setIsExporting] = useState(false);
   const [errorExportacion, setErrorExportacion] = useState('');
@@ -76,11 +79,6 @@ export default function Aprobar() {
     return () => controller.abort();
   }, [adaptacionId, navigate, loadAttempt]);
 
-  const handleLogout = () => {
-    cerrarSesion();
-    navigate('/login', { replace: true });
-  };
-
   const retryLoad = () => {
     setIsLoading(true);
     setLoadError('');
@@ -94,6 +92,7 @@ export default function Aprobar() {
       setCambios((current) =>
         current.map((item) => (item.id === updated.id ? updated : item)),
       );
+      setRevisionRequisitos((numero) => numero + 1);
       setExportacionExitosa(false);
       setErrorExportacion('');
     } finally {
@@ -114,7 +113,7 @@ export default function Aprobar() {
     setActionError('');
     setIsAcceptingAll(true);
     const porAprobar = cambios.filter(
-      (cambio) => cambio.estado === 'propuesto' && canApprove(cambio),
+      (cambio) => cambio.estado === 'propuesto' && canApprove(cambio, adaptacion?.rigor),
     );
 
     try {
@@ -164,40 +163,12 @@ export default function Aprobar() {
   const porDecidir = cambios.some((cambio) => !isFinalState(cambio.estado));
   const puedeExportar = !porDecidir && pendingChangeIds.length === 0 && !isAcceptingAll;
   const pendientesAprobables = cambios.some(
-    (cambio) => cambio.estado === 'propuesto' && canApprove(cambio),
+    (cambio) => cambio.estado === 'propuesto' && canApprove(cambio, adaptacion?.rigor),
   );
 
   return (
     <div className="aprobar-page">
-      <header className="aprobar-topbar">
-        <Link to="/" className="aprobar-brand" aria-label="AgenteCV, inicio">
-          <span className="aprobar-brand-mark" aria-hidden="true">
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-              <polyline points="14 2 14 8 20 8" />
-              <line x1="8" y1="13" x2="16" y2="13" />
-              <line x1="8" y1="17" x2="13" y2="17" />
-            </svg>
-          </span>
-          <span className="aprobar-brand-name">AgenteCV</span>
-        </Link>
-
-        <div className="aprobar-account">
-          <span className="aprobar-account-email">{usuario.email || 'Mi cuenta'}</span>
-          <button type="button" className="aprobar-logout" onClick={handleLogout}>
-            Cerrar sesión
-          </button>
-        </div>
-      </header>
+      <AppTopbar />
 
       <main className="aprobar-main">
         <section className="aprobar-intro" aria-labelledby="aprobar-title">
@@ -259,7 +230,7 @@ export default function Aprobar() {
           <section className="aprobar-suggestions" aria-label="Cambios propuestos">
             {cambios.map((cambio) => {
               const isPending = pendingChangeIds.includes(cambio.id) || isAcceptingAll;
-              const blocked = !canApprove(cambio);
+              const blocked = !canApprove(cambio, adaptacion?.rigor);
               const accepted = cambio.estado === 'aprobado';
               const rejected = cambio.estado === 'rechazado';
 
@@ -271,7 +242,7 @@ export default function Aprobar() {
                   <header className="aprobar-card-header">
                     <span className="aprobar-section-label">{cambio.seccion}</span>
                     <span className={`aprobar-state aprobar-state--${cambio.estado}`}>
-                      {getStateLabel(cambio)}
+                      {getStateLabel(cambio, adaptacion?.rigor)}
                     </span>
                   </header>
 
@@ -323,6 +294,12 @@ export default function Aprobar() {
 
         {!isLoading && !loadError && adaptacion && (
           <>
+            <div className="postulante-revision">
+              {!porDecidir && revisionRequisitos > 0 && pendingChangeIds.length === 0 && !isAcceptingAll
+                ? <RequisitosActualizados key={revisionRequisitos} adaptacion={adaptacion} />
+                : <DetalleRequisitos explicacion={adaptacion.explicacion} pendiente={porDecidir || revisionRequisitos > 0} />}
+              <PreguntasAdaptacion adaptacion={adaptacion} bloqueado={pendingChangeIds.length > 0 || isAcceptingAll || isExporting} />
+            </div>
             <div className="aprobar-export-options">
               <label htmlFor="aprobar-format">Formato de descarga</label>
               <select

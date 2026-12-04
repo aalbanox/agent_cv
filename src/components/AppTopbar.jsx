@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { cerrarSesion } from '../services/authService';
 import { safeGetStoredUser } from '../utils/storage';
 
@@ -8,13 +8,12 @@ export default function AppTopbar() {
 
   const handleLogout = () => {
     cerrarSesion();
-    sessionStorage.clear();
     navigate('/login', { replace: true });
   };
 
   return (
     <header className="app-topbar">
-      <Link to="/" className="app-brand" aria-label="AgenteCV, inicio">
+      <Link to="/subir-cv" className="app-brand" aria-label="AgenteCV, subir CV">
         <span className="app-brand-mark" aria-hidden="true">
           <svg
             width="16"
@@ -34,6 +33,12 @@ export default function AppTopbar() {
         </span>
         <span className="app-brand-name">AgenteCV</span>
       </Link>
+
+      <nav className="app-navigation" aria-label="Área del postulante">
+        <NavLink to="/subir-cv">Adaptar CV</NavLink>
+        <NavLink to="/historial">Historial</NavLink>
+        <NavLink to="/mis-datos">Mis datos</NavLink>
+      </nav>
 
       <div className="app-account">
         <span className="app-account-email">{usuario.email || 'Mi cuenta'}</span>

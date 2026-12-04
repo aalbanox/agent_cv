@@ -1,3 +1,7 @@
+import { mensajeErrorApi } from '../utils/erroresApi';
+
+export const EVENTO_SESION_VENCIDA = 'agentecv:sesion-vencida';
+
 const LOCAL_API_URL = 'http://127.0.0.1:8000';
 
 export const getApiBaseUrl = () => {
@@ -9,29 +13,11 @@ export const getApiBaseUrl = () => {
   throw new Error('Configura VITE_API_URL para conectar con la API.');
 };
 
-const readErrorMessage = (response, body) => {
-  if (!body.trim()) return `La API respondió con el código ${response.status}.`;
-
-  try {
-    const parsed = JSON.parse(body);
-    if (typeof parsed.detail === 'string') return parsed.detail;
-    if (typeof parsed.message === 'string') return parsed.message;
-  } catch {
-    return body;
-  }
-
-  return body;
-};
-
 const buildApiError = async (response) => {
-  const body = await response.text();
-  const error = new Error(readErrorMessage(response, body));
+  const cuerpo = await response.json().catch(() => null);
+  const error = new Error(mensajeErrorApi(response.status, cuerpo));
   error.status = response.status;
-  try {
-    error.api = JSON.parse(body).error;
-  } catch {
-    error.api = undefined;
-  }
+  error.api = cuerpo?.error;
   return error;
 };
 
@@ -50,7 +36,13 @@ export const apiRequest = async (path, options = {}) => {
   }
 
   if (!response.ok) {
-    throw await buildApiError(response);
+    const error = await buildApiError(response);
+    const autorizacion = new Headers(options.headers).get('Authorization');
+    if (response.status === 401 && autorizacion && typeof window !== 'undefined' &&
+        autorizacion === `Bearer ${window.localStorage.getItem('token')}`) {
+      window.dispatchEvent(new Event(EVENTO_SESION_VENCIDA));
+    }
+    throw error;
   }
   return response;
 };

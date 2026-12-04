@@ -28,72 +28,6 @@
   box-sizing: border-box;
 }
 
-.upload-topbar {
-  min-height: 76px;
-  padding: 0 6.5%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  background-color: var(--bg-white);
-  border-bottom: 1px solid var(--border-light);
-}
-
-.upload-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--ink-primary);
-  text-decoration: none;
-}
-
-.upload-brand-mark {
-  width: 30px;
-  height: 30px;
-  border: 1px solid var(--ink-primary);
-  border-radius: 7px;
-  display: grid;
-  place-items: center;
-  background-color: var(--bg-white);
-}
-
-.upload-brand-name {
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-
-.upload-account {
-  display: flex;
-  align-items: center;
-  gap: 22px;
-}
-
-.upload-account-email {
-  max-width: 240px;
-  overflow: hidden;
-  color: var(--ink-secondary);
-  font-size: 12.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.upload-logout {
-  padding: 7px 0;
-  border: 0;
-  background: transparent;
-  color: var(--ink-secondary);
-  font: inherit;
-  font-size: 12.5px;
-  cursor: pointer;
-  transition: color 0.15s ease;
-}
-
-.upload-logout:hover {
-  color: var(--ink-primary);
-  text-decoration: underline;
-}
-
 .upload-main {
   width: min(100% - 40px, 820px);
   margin: 0 auto;
@@ -409,19 +343,6 @@
 }
 
 @media (max-width: 600px) {
-  .upload-topbar {
-    min-height: 66px;
-    padding: 0 20px;
-  }
-
-  .upload-account {
-    gap: 12px;
-  }
-
-  .upload-account-email {
-    display: none;
-  }
-
   .upload-main {
     width: min(100% - 32px, 820px);
     padding: 40px 0 48px;
@@ -451,4 +372,51 @@
   .upload-submit {
     width: 100%;
   }
+}
+
+.upload-options {
+  min-width: 0;
+  margin: 16px 0 0;
+  padding: 14px;
+  border: 1px solid var(--border-light);
+  border-radius: 8px;
+}
+
+.upload-options legend,
+.upload-option {
+  font-weight: 600;
+}
+
+.upload-options p {
+  margin: 0 0 12px;
+  color: var(--ink-secondary);
+}
+
+.upload-options-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 12px;
+}
+
+.upload-option {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.upload-option select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg-white);
+  color: var(--ink-primary);
+  font: inherit;
+  font-size: 16px;
+}
+
+.upload-fields-title {
+  margin: 0;
 }

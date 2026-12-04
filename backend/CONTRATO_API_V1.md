@@ -271,6 +271,27 @@ Después de comenzar SSE, el servidor conserva el HTTP `200` del stream y report
   plantilla difieren de las anteriores; el CV original no cambia.
 - La migración `0006` es necesaria para estas funciones.
 
+## Opciones y aclaraciones en el frontend
+
+**Adaptar CV** permite adjuntar un archivo o reutilizar un `cv_id`, y pegar el
+texto de la oferta o reutilizar un `oferta_id`. La UI consulta `GET /api/v1/cvs`
+y usa `GET /api/v1/ofertas` cuando está disponible. Si esa ruta devuelve `404`,
+muestra las ofertas que ya aparecen en el historial de adaptaciones.
+El selector de carrera usa `GET /api/v1/carreras` y se muestra cuando hay
+entradas en el catálogo. Rigor y longitud imponen reglas de la adaptación.
+Idioma, tono, énfasis, nivel y carrera orientan la reescritura.
+
+**Revisión** muestra `explicacion.inicial` y actualiza `explicacion.final`
+al decidir todos los cambios. Preserva la diferencia entre ausencia de evidencia
+e incumplimiento y mantiene oculto el puntaje. Las aclaraciones se envían a
+`POST /api/v1/adaptaciones/{id}/respuestas` y el frontend sigue por SSE la
+nueva adaptación. La descarga omite `idioma` y `longitud` para conservar los
+valores de la adaptación.
+
+Un `401` de una solicitud autenticada cierra la sesión y redirige a login.
+Los `422` se presentan con los campos afectados cuando están disponibles y los
+`429` muestran el mensaje de límite o cupo devuelto por la API.
+
 ## Historial y comparación
 
 Requieren Bearer token. Todo recurso ajeno responde `404`. Ninguna publica puntaje.
@@ -283,6 +304,18 @@ Requieren Bearer token. Todo recurso ajeno responde `404`. Ninguna publica punta
 - `GET /api/v1/adaptaciones/comparar?a=&b=` (ids de versión): `{"a","b","misma_oferta","diferencias":[{"tipo","antes","despues"}],"requisitos":[{"tipo","dimension","termino","estado_a","estado_b"}],"puntaje"}`.
   `a` y `b` incluyen `contenido` restaurado; `tipo` de una diferencia es
   `cambiado`, `quitado` o `agregado`. `requisitos` va vacío si las ofertas difieren.
+
+El frontend muestra estas rutas en **Historial**, permite reabrir la revisión y
+comparar dos versiones guardadas, incluso de adaptaciones distintas. Los estados
+por requisito aparecen cuando las versiones pertenecen a la misma oferta.
+
+## Mis datos en el frontend
+
+**Mis datos** usa `GET /api/v1/auth/me` y `GET /api/v1/cvs`. Muestra el perfil y
+los metadatos del CV (nombre, fecha y secciones detectadas). Tras confirmación
+envía `DELETE /api/v1/cvs/{cv_id}` o `DELETE /api/v1/auth/cuenta`. Al eliminar
+la cuenta, el frontend cierra la sesión y regresa al inicio de sesión. Los
+ejemplos anonimizados que se hayan aportado a la biblioteca permanecen.
 
 ## Carta de presentación
 

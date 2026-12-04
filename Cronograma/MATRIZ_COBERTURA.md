@@ -17,9 +17,9 @@ posibles, 20 RN, 14 RNF).
 | --- | --- | --- | --- | --- | --- |
 | RF01 | completo | A, M | `api/auth.py`, `test_auth_t05.py` | — | — |
 | RF02 | completo | A | `core/auth.py`, `api/invitations.py` | Sin pantalla de administración (RF40) | Z3 |
-| RF03 | parcial | A | Borrado de CV y cuenta; `test_limites_trazas.py` | Sin interfaz | B4 |
+| RF03 | completo | A | `pages/MisDatos.jsx`, `test_historial_mis_datos.py`; confirmación y cierre de sesión probados en Edge con API simulada | — | — |
 | RF04 | opcional | N | — | No autorizado | — |
-| RF05 | parcial | A | `api/master_cv_routes.py`, `cv_id` al adaptar | La interfaz no reutiliza el CV | B1, B4 |
+| RF05 | completo | A | Listado de CV y selección al adaptar; `test_opciones_y_aclaraciones.py` | — | — |
 | RF06 | completo | A, M | `api/adaptations.py` | — | — |
 | RF07 | ausente | N | Columna `ofertas.enlace` | Descarga segura; render de JavaScript (D8) | C1 |
 | RF08 | ausente | N | — | Lote | C2, C4 |
@@ -30,17 +30,17 @@ posibles, 20 RN, 14 RNF).
 | RF13 | bloqueado | A | `services/comparator.py`, `test_comparator_t11.py` | Puntaje oculto hasta aplicar D2 y probarlo | C5 |
 | RF14 | completo | A, M | `services/rewriter.py` | — | — |
 | RF15 | completo | A | `services/verifier.py`; preguntas por afirmaciones bloqueadas | El control por código solo cubre habilidades que el CV lista | — |
-| RF16 | parcial | A | `services/versions.py` (recálculo por requisito) | Mejora numérica oculta; sin interfaz | B2 |
+| RF16 | parcial | A | `services/versions.py` y panel antes/después en `pages/Aprobar.jsx` | Puntaje numérico oculto por RN09 | C5 |
 | RF17 | completo | A, M | `PATCH .../cambios/{id}` | — | — |
-| RF18 | parcial | A | `services/explicacion.py`, campo `explicacion` | Sin interfaz | B2 |
-| RF19 | parcial | A | `POST .../respuestas` | Sin interfaz | B2 |
+| RF18 | completo | A | `services/explicacion.py`; evidencia y estados por requisito en `DetalleRequisitos.jsx`, verificados en Edge con API simulada | — | — |
+| RF19 | completo | A | `POST .../respuestas`, `PreguntasAdaptacion.jsx`, `test_opciones_y_aclaraciones.py` y recorrido SSE simulado en Edge | — | — |
 | RF20 | ausente | N | — | Ranking | C3 |
-| RF21 | parcial | N | `schemas/options.py`; longitud se hace cumplir | Sin interfaz; opciones sin pruebas propias | B1 |
-| RF22 | parcial | A | Rigor en API y verificador | La interfaz envía siempre `moderado` | B1 |
+| RF21 | parcial | A | Opciones en `OpcionesAdaptacion.jsx` y pruebas de formulario y API | Catálogo de carreras probado con API simulada hasta integrar N1 | N1 |
+| RF22 | completo | A | Selector de rigor, verificador y validación de aprobación en la interfaz; `test_opciones_y_aclaraciones.py` | — | — |
 | RF23 | completo | A, M | `export_service.py` | — | — |
-| RF24 | parcial | A | `api/historial.py`, `test_historial_carta_entrevista.py` | Sin pantalla | B3 |
+| RF24 | completo | A | `api/historial.py`, `pages/Historial.jsx`; reapertura y uso con teclado probados en Edge con API simulada | — | — |
 | RF25 | parcial | A | Plantillas `clasica`/`compacta`; columnas nivel y orden | Sin administración ni listado; reordenado sin prueba propia | N2 |
-| RF26 | parcial | A | `GET /adaptaciones/comparar` | Sin pantalla | B3 |
+| RF26 | completo | A | Comparación de versiones en `pages/Historial.jsx`, `test_historial_carta_entrevista.py`; vista a 320 y 390 px con API simulada | — | — |
 | RF27 | ausente | N | Tabla `ejemplos_biblioteca` | Flujo completo | N3 |
 | RF28 | ausente | N | Tabla `previas_biblioteca` | Anonimizador y aprobación | N3 |
 | RF29 | ausente | N | Tabla `carreras` | API y administración | N1 |

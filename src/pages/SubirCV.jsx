@@ -1,45 +1,38 @@
 import { useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { validarSolicitudAdaptacion } from '../services/cvService';
-import { cerrarSesion } from '../services/authService';
-import { safeGetStoredUser } from '../utils/storage';
+import { useNavigate } from 'react-router-dom';
+import EstadoRecursoPostulante from '../components/EstadoRecursoPostulante';
+import OpcionesAdaptacion from '../components/OpcionesAdaptacion';
+import useRecursoPostulante from '../hooks/useRecursoPostulante';
+import { listarCVGuardados, listarOfertasGuardadas, OPCIONES } from '../services/opcionesAdaptacion';
+import { prepararSolicitudAdaptacion, validarArchivoCV } from '../utils/solicitudAdaptacion';
+import AppTopbar from '../components/AppTopbar';
 import './SubirCV.css';
-
-const MAX_FILE_SIZE = 5 * 1024 * 1024;
+import './Postulante.css';
 
 export default function SubirCV() {
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
-  const usuario = safeGetStoredUser();
+  const documentos = useRecursoPostulante(listarCVGuardados);
+  const ofertas = useRecursoPostulante(listarOfertasGuardadas);
+  const [cvId, setCvId] = useState('');
+  const [ofertaId, setOfertaId] = useState('');
   const [archivoCV, setArchivoCV] = useState(null);
   const [ofertaTexto, setOfertaTexto] = useState('');
   const [isDragging, setIsDragging] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
-
-  const handleLogout = () => {
-    cerrarSesion();
-    navigate('/login', { replace: true });
-  };
 
   const handleFile = (file) => {
     setError('');
     if (!file) return;
 
-    const extension = file.name.split('.').pop().toLowerCase();
-    if (!['pdf', 'docx'].includes(extension)) {
+    try {
+      validarArchivoCV(file);
+      setArchivoCV(file);
+    } catch (fallo) {
       setArchivoCV(null);
-      setError('El archivo debe tener formato PDF o DOCX.');
-      return;
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      setError(fallo.message);
     }
-
-    if (file.size > MAX_FILE_SIZE) {
-      setArchivoCV(null);
-      setError('El archivo no puede superar los 5 MB.');
-      return;
-    }
-
-    setArchivoCV(file);
   };
 
   const handleDrop = (event) => {
@@ -48,55 +41,33 @@ export default function SubirCV() {
     handleFile(event.dataTransfer.files[0]);
   };
 
-  const handleSubmit = async (event) => {
+  const handleSubmit = (event) => {
     event.preventDefault();
     setError('');
-    setIsLoading(true);
-
+    const formulario = new FormData(event.currentTarget);
+    const opciones = Object.fromEntries(
+      [...Object.keys(OPCIONES), 'carrera_id'].map((nombre) => [nombre, formulario.get(nombre)]),
+    );
+    const documento = documentos.datos?.find(({ cv_id }) => cv_id === cvId);
+    const solicitud = {
+      cvId: documento?.cv_id,
+      archivoCV: cvId ? null : archivoCV,
+      nombreArchivo: documento?.nombre_archivo || archivoCV?.name,
+      ofertaId,
+      ofertaTexto: ofertaId ? '' : ofertaTexto,
+      opciones,
+    };
     try {
-      const solicitud = validarSolicitudAdaptacion(archivoCV, ofertaTexto);
-      sessionStorage.removeItem('adaptacionActualId');
-      sessionStorage.removeItem('trabajoActual');
-      sessionStorage.removeItem('resultadoOptimizacion');
+      prepararSolicitudAdaptacion(solicitud);
       navigate('/progreso', { state: solicitud });
-    } catch (err) {
-      setError(err?.message || 'No se pudo iniciar la adaptación. Inténtalo de nuevo.');
-    } finally {
-      setIsLoading(false);
+    } catch (fallo) {
+      setError(fallo.message);
     }
   };
 
   return (
     <div className="subir-cv-page">
-      <header className="upload-topbar">
-        <Link to="/" className="upload-brand" aria-label="AgenteCV, inicio">
-          <span className="upload-brand-mark" aria-hidden="true">
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-              <polyline points="14 2 14 8 20 8" />
-              <line x1="8" y1="13" x2="16" y2="13" />
-              <line x1="8" y1="17" x2="13" y2="17" />
-            </svg>
-          </span>
-          <span className="upload-brand-name">AgenteCV</span>
-        </Link>
-
-        <div className="upload-account">
-          <span className="upload-account-email">{usuario.email || 'Mi cuenta'}</span>
-          <button type="button" className="upload-logout" onClick={handleLogout}>
-            Cerrar sesión
-          </button>
-        </div>
-      </header>
+      <AppTopbar />
 
       <main className="upload-main">
         <div className="upload-intro">
@@ -118,7 +89,18 @@ export default function SubirCV() {
               </div>
             </div>
 
-            {archivoCV ? (
+            <EstadoRecursoPostulante recurso={documentos} mensajeCarga="Cargando CV guardados…" />
+            {documentos.datos?.length > 0 && (
+              <div className="upload-option">
+                <label htmlFor="cv-guardado">CV guardado</label>
+                <select id="cv-guardado" value={cvId} onChange={(event) => { setCvId(event.target.value); setError(''); }}>
+                  <option value="">Subir un archivo nuevo</option>
+                  {documentos.datos.map((cv) => <option key={cv.cv_id} value={cv.cv_id}>{cv.nombre_archivo}</option>)}
+                </select>
+              </div>
+            )}
+
+            {!cvId && (archivoCV ? (
               <div className="upload-selected-file">
                 <span className="upload-file-icon" aria-hidden="true">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
@@ -173,7 +155,7 @@ export default function SubirCV() {
                   Selecciona un archivo
                 </label>
               </div>
-            )}
+            ))}
           </section>
 
           <section className="upload-card" aria-labelledby="upload-job-title">
@@ -181,11 +163,21 @@ export default function SubirCV() {
               <span className="upload-step">02</span>
               <div>
                 <h2 id="upload-job-title">La oferta laboral</h2>
-                <p>Pega el texto de la oferta. No se extrae contenido desde enlaces.</p>
+                <p>Pega el texto de la oferta o reutiliza una oferta guardada.</p>
               </div>
             </div>
 
-            <div className="upload-field">
+            <EstadoRecursoPostulante recurso={ofertas} mensajeCarga="Cargando ofertas guardadas…" />
+            {ofertas.datos?.length > 0 && (
+              <div className="upload-option">
+                <label htmlFor="oferta-guardada">Oferta guardada</label>
+                <select id="oferta-guardada" value={ofertaId} onChange={(event) => { setOfertaId(event.target.value); setError(''); }}>
+                  <option value="">Pegar una oferta nueva</option>
+                  {ofertas.datos.map(({ id, nombre }) => <option key={id} value={id}>{nombre}</option>)}
+                </select>
+              </div>
+            )}
+            {!ofertaId && <div className="upload-field">
               <label htmlFor="job-description">Descripción del puesto</label>
               <textarea
                 id="job-description"
@@ -196,16 +188,17 @@ export default function SubirCV() {
                 required
                 onChange={(event) => setOfertaTexto(event.target.value)}
               />
-            </div>
+            </div>}
           </section>
+
+          <OpcionesAdaptacion />
 
           {error && <div className="upload-error" role="alert">{error}</div>}
 
           <div className="upload-submit-row">
             <p>Tu información se utiliza únicamente para preparar esta postulación.</p>
-            <button type="submit" className="upload-submit" disabled={isLoading}>
-              {isLoading ? 'Preparando...' : 'Optimizar mi CV'}
-              {!isLoading && <span aria-hidden="true">→</span>}
+            <button type="submit" className="upload-submit">
+              Optimizar mi CV <span aria-hidden="true">→</span>
             </button>
           </div>
         </form>

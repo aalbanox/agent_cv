@@ -25,72 +25,6 @@
   box-sizing: border-box;
 }
 
-.progreso-topbar {
-  min-height: 76px;
-  padding: 0 6.5%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  background-color: var(--bg-white);
-  border-bottom: 1px solid var(--border-light);
-}
-
-.progreso-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--ink-primary);
-  text-decoration: none;
-}
-
-.progreso-brand-mark {
-  width: 30px;
-  height: 30px;
-  border: 1px solid var(--ink-primary);
-  border-radius: 7px;
-  display: grid;
-  place-items: center;
-  background-color: var(--bg-white);
-}
-
-.progreso-brand-name {
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-
-.progreso-account {
-  display: flex;
-  align-items: center;
-  gap: 22px;
-}
-
-.progreso-account-email {
-  max-width: 240px;
-  overflow: hidden;
-  color: var(--ink-secondary);
-  font-size: 12.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.progreso-logout {
-  padding: 7px 0;
-  border: 0;
-  background: transparent;
-  color: var(--ink-secondary);
-  font: inherit;
-  font-size: 12.5px;
-  cursor: pointer;
-  transition: color 0.15s ease;
-}
-
-.progreso-logout:hover {
-  color: var(--ink-primary);
-  text-decoration: underline;
-}
-
 .progreso-main {
   width: min(100% - 40px, 760px);
   margin: 0 auto;
@@ -350,19 +284,6 @@
 }
 
 @media (max-width: 600px) {
-  .progreso-topbar {
-    min-height: 66px;
-    padding: 0 20px;
-  }
-
-  .progreso-account {
-    gap: 12px;
-  }
-
-  .progreso-account-email {
-    display: none;
-  }
-
   .progreso-main {
     width: min(100% - 32px, 760px);
     padding: 35px 0 48px;
