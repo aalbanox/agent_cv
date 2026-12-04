@@ -15,7 +15,7 @@
 
 > **Reparto vigente:** el trabajo pendiente se ejecuta en un solo frente según
 > [REPARTO_FINAL.md](./REPARTO_FINAL.md); el estado por requisito está en
-> [MATRIZ_COBERTURA.md](./MATRIZ_COBERTURA.md). Suite actual: 164 pruebas.
+> [MATRIZ_COBERTURA.md](./MATRIZ_COBERTURA.md). Suite actual: 171 pruebas.
 >
 > **Decisión sobre T10:** `OrchestratorService` se integró en el pipeline y es el
 > único mecanismo de coordinación. Se sustituyó su interfaz por prompts por una de

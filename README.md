@@ -321,6 +321,10 @@ adaptación añadió a una experiencia una herramienta que el CV solo listaba en
 habilidades, y el verificador la aceptó. Ese tipo de caso no está en el conjunto.
 Hubo errores temporales (`503`, `429` y tiempos agotados) que se repitieron.
 
+La medición anterior se hizo antes de añadir al verificador la regla sobre
+habilidades atribuidas a otra sección. Esa regla se aplica además por código; con
+Gemini se comprobó en dos casos sintéticos y no se repitió la medición completa.
+
 ## Estado tras la actualización del 03/12/2026
 
 Se añadieron límites de tiempo (RN10), cupo diario (RN11), trazas por `trace_id`
@@ -328,7 +332,7 @@ Se añadieron límites de tiempo (RN10), cupo diario (RN11), trazas por `trace_i
 explicación por requisito, opciones de adaptación y respuesta a preguntas, todo en
 el backend. Requiere `python -m alembic upgrade head` (migración `0006`).
 
-Verificado: 164 pruebas, lint, build y un recorrido en navegador (Chromium) desde
+Verificado: 171 pruebas, lint, build y un recorrido en navegador (Chromium) desde
 el registro hasta la carta y la entrevista, con SQLite temporal y LLM simulado,
 sin desbordes a 390 y 320 px. Con proveedor real y CV sintético se probó por API
 el recorrido adaptación, exportación, carta y entrevista (solo Gemini).
@@ -359,13 +363,14 @@ npm run build
 npm run lint
 ```
 
-La suite local pasa 164 pruebas en Python 3.14;
+La suite local pasa 171 pruebas en Python 3.14;
 `docker compose config --quiet` validó la configuración Compose en una
 actualización anterior.
 El lint y el build frontend pasan. La rama de Albano registra un recorrido en
 Edge contra FastAPI y SQLite con un proveedor real. Las pruebas automatizadas
-usan dobles para el LLM. El flujo de CI del backend falla al aplicar migraciones
-en PostgreSQL porque la conexión exige SSL. Quedaron dos advertencias de deprecación en
+usan dobles para el LLM. El CI del backend fallaba al aplicar migraciones en
+PostgreSQL porque la conexión exigía SSL; la dirección de prueba ahora lo
+desactiva y falta confirmarlo en una ejecución. Quedaron dos advertencias de deprecación en
 dependencias. La evaluación histórica registró respuestas HTTP 429 en Gemini,
 con respaldo exitoso de Groq; no valida
 estabilidad general, PostgreSQL ni despliegue. Python 3.12 sigue pendiente.

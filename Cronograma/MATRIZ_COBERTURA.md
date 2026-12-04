@@ -27,9 +27,9 @@ posibles, 20 RN, 14 RNF).
 | RF10 | parcial | A | `adapters/masker.py`, `test_masker_t09.py`, variantes en `test_limites_trazas.py` | Por patrones: no detecta nombres sin etiqueta, direcciones sin etiqueta ni otros identificadores | — |
 | RF11 | completo | A, M | `services/analyzers.py` | Calidad con LLM real sin medir aquí | — |
 | RF12 | completo | A, M | `services/analyzers.py` | Igual que RF11 | — |
-| RF13 | bloqueado | A | `services/comparator.py`, `test_comparator_t11.py` | Puntaje oculto hasta D1 y D2 | C5 |
+| RF13 | bloqueado | A | `services/comparator.py`, `test_comparator_t11.py` | Puntaje oculto hasta aplicar D2 y probarlo | C5 |
 | RF14 | completo | A, M | `services/rewriter.py` | — | — |
-| RF15 | completo | A | `services/verifier.py`; preguntas por afirmaciones bloqueadas | Atribución entre secciones no detectada en un caso real | por asignar |
+| RF15 | completo | A | `services/verifier.py`; preguntas por afirmaciones bloqueadas | El control por código solo cubre habilidades que el CV lista | — |
 | RF16 | parcial | A | `services/versions.py` (recálculo por requisito) | Mejora numérica oculta; sin interfaz | B2 |
 | RF17 | completo | A, M | `PATCH .../cambios/{id}` | — | — |
 | RF18 | parcial | A | `services/explicacion.py`, campo `explicacion` | Sin interfaz | B2 |
@@ -68,7 +68,7 @@ posibles, 20 RN, 14 RNF).
 | RN06 | completo | A | Fragmento literal único y fuente |
 | RN07 | completo | A | Niveles, 2 reintentos, bloqueo y pregunta |
 | RN08 | completo | A, M | Exportación `409` sin decisiones |
-| RN09 | bloqueado | A | Fórmula implementada, puntaje oculto en todas las rutas; D1 a D3 |
+| RN09 | bloqueado | A | Fórmula implementada, puntaje oculto en todas las rutas hasta aplicar D2 y D3 |
 | RN10 | completo | A | 30 s y 180 s, reintento por tiempo; D9 |
 | RN11 | completo | A | 10 por día, persistido, aislado, con renovación; D4 |
 | RN12 | completo | A | Respaldo y error claro sin resultado parcial |

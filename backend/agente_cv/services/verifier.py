@@ -1,4 +1,6 @@
 import json
+import re
+import unicodedata
 from pydantic import BaseModel, Field, field_validator
 from agente_cv.ports.llm import LLMPort
 from agente_cv.schemas.analysis import CVAnalizado
@@ -32,6 +34,40 @@ class _CorreccionPropuesta(BaseModel):
         if not cleaned:
             raise ValueError("La corrección debe incluir texto_propuesto y fuente.")
         return cleaned
+
+
+# Secciones que pueden reunir habilidades listadas en otra parte del CV.
+_SECCIONES_DE_SINTESIS = ("habilidad", "competencia", "tecnolog", "herramienta",
+                          "resumen", "perfil", "skill", "summary", "profile")
+
+
+def _plano(texto: str) -> str:
+    sin_tildes = unicodedata.normalize("NFKD", texto.casefold())
+    return "".join(c for c in sin_tildes if not unicodedata.combining(c))
+
+
+def _menciona(texto: str, termino: str) -> bool:
+    patron = rf"(?<![\w+#]){re.escape(_plano(termino))}(?![\w+#])"
+    return re.search(patron, _plano(texto)) is not None
+
+
+def habilidades_trasladadas(
+    cambio: CambioPropuesto,
+    cv_analizado: CVAnalizado,
+    respuestas_usuario: list[RespuestaAclaratoria] | tuple[RespuestaAclaratoria, ...],
+) -> list[str]:
+    """Habilidades del CV que el cambio añade a un fragmento que no las menciona.
+
+    Que figuren en la lista de habilidades no prueba dónde se usaron.
+    """
+    if any(clave in _plano(cambio.seccion) for clave in _SECCIONES_DE_SINTESIS):
+        return []
+    respaldo = " | ".join([cambio.texto_original, *(r.respuesta for r in respuestas_usuario)])
+    return [
+        habilidad
+        for habilidad in cv_analizado.habilidades_detectadas
+        if _menciona(cambio.texto_propuesto, habilidad) and not _menciona(respaldo, habilidad)
+    ]
 
 
 def resumir_verificacion(cambios: list[CambioVerificado]) -> ResultadoVerificacion:
@@ -94,6 +130,15 @@ class ChangeVerifier:
                     razon=f"El cambio eliminó marcadores de privacidad: {', '.join(faltantes)}.",
                     afirmaciones_no_respaldadas=faltantes,
                     sugerencia_correccion="Restaurar exactamente los marcadores entre corchetes.",
+                )
+            elif trasladadas := habilidades_trasladadas(actual, cv_analizado, respuestas_usuario):
+                lista = ", ".join(trasladadas)
+                evaluacion = EvaluacionFidelidadLLM(
+                    nivel_fidelidad=2,
+                    es_fiel=False,
+                    razon=f"El CV no relaciona estas habilidades con este fragmento: {lista}.",
+                    afirmaciones_no_respaldadas=trasladadas,
+                    sugerencia_correccion=f"Quitar del texto: {lista}.",
                 )
             else:
                 evaluacion = self._evaluate_with_llm(

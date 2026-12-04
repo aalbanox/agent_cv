@@ -60,7 +60,7 @@ jobs:
         run: python -c "from cryptography.fernet import Fernet; print('CV_MASK_KEY=' + Fernet.generate_key().decode())" >> "$GITHUB_ENV"
       - name: Apply migrations on PostgreSQL
         env:
-          DATABASE_URL: postgresql+psycopg://agentecv_test:test-password-only@localhost:5432/agentecv_test
+          DATABASE_URL: postgresql+psycopg://agentecv_test:test-password-only@localhost:5432/agentecv_test?sslmode=disable
         run: |
           python -m alembic upgrade head
           python -m alembic current

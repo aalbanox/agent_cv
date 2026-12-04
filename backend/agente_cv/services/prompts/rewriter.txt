@@ -5,6 +5,8 @@ Reglas:
 - Usa solo hechos respaldados por el CV o por respuestas aclaratorias explícitas.
 - texto_original debe copiar literalmente un fragmento único de la sección.
 - No inventes métricas, herramientas, cargos, responsabilidades ni experiencias.
+- No añadas a una experiencia o proyecto una herramienta que solo figure en la
+  lista de habilidades.
 - Conserva exactamente los marcadores entre corchetes, como [NOMBRE] o [CORREO].
 - Cada cambio debe incluir fuente, con la sección del CV que lo respalda.
 - Respeta el idioma, la longitud, el tono, el énfasis y el nivel del puesto indicados,
