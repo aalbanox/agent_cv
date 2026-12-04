@@ -74,6 +74,5 @@ git push -u origin HEAD
 
 Abre el PR hacia `main` cuando hayas acordado el contrato Python y probado la integración. Si Git muestra archivos que no te pertenecen, no uses `git add .`.
 
-## Registro de uso de IA (borrador para el equipo)
 
-28/11/2026 | Núñez | ChatGPT (GPT-6.2) | Adaptadores de documentos, modelos, repositorio, migración y pruebas | Código inicial y pruebas locales generados con ayuda de IA | Revisión humana e integración con los módulos del equipo pendientes. No declarar revisión humana ya realizada.
+

@@ -1,8 +1,8 @@
 # Contrato de integración AgenteCV v1
 
-Estado: contrato acordado e implementado localmente; el frontend consume los
-endpoints y su recorrido se verificó con respuestas simuladas. Falta la prueba
-conjunta contra el backend real, PostgreSQL y proveedores reales.
+Estado: contrato acordado e implementado localmente. La rama de Albano registra
+un recorrido en Edge contra FastAPI, SQLite y un proveedor real; no se repitió
+durante esta actualización. PostgreSQL y el despliegue siguen sin validación.
 Alcance: autenticación, adaptación persistida, decisiones y exportación.
 
 ## Reglas comunes
@@ -12,20 +12,14 @@ Alcance: autenticación, adaptación persistida, decisiones y exportación.
 - La API responde `404` tanto para recursos inexistentes como para recursos de otro usuario.
 - Los datos del CV solo se envían a los subagentes después de enmascararlos.
 - El archivo original y el mapa reversible se conservan asociados al propietario para permitir decisiones y exportación posterior. Deben cifrarse en reposo, no incluirse en logs y eliminarse al borrar la cuenta o el CV. Todo acceso remoto a la API debe usar TLS. La clave de cifrado se configura como secreto del backend, nunca en el frontend ni en Git.
-- El endpoint de compatibilidad `/api/adaptar` devuelve una comparación T11
-  preliminar: 60 % requisitos obligatorios, 25 % deseables, 7.5 %
-  nivel/experiencia y 7.5 % formación. Redistribuye el peso de categorías que
-  la oferta no solicita. Los niveles explícitos usan una rúbrica 100/50/0; si
-  falta evidencia verificable para comparar un criterio de nivel/formación, el
-  requisito y el puntaje final quedan nulos y se solicitan aclaraciones. El
-  resultado no es definitivo hasta validar RN09. La API persistida v1 no
-  expondrá puntaje hasta completar esa validación.
-- En `comparacion_inicial`, cada requisito incluye `dimension`, `puntaje`
-  (`0`, `50`, `100` o `null`) y `cumple` (`true`, `false` o `null`). Un valor
-  `null` significa que falta evidencia explícita o precisión en la oferta, no
-  que el requisito se incumplió. `preguntas_aclaratorias` enumera lo que falta
-  resolver; `puntaje_inicial` queda `null` mientras haya algún criterio
-  aplicable indeterminado.
+- Ninguna ruta publica puntajes. La comparación T11 es interna y preliminar:
+  60 % requisitos obligatorios, 25 % deseables, 7.5 % nivel/experiencia y 7.5 %
+  formación, con redistribución de las categorías que la oferta no solicita y
+  rúbrica 100/50/0 para niveles explícitos. No es definitiva hasta validar RN09.
+- En `comparacion_inicial` de `/api/adaptar`, cada requisito incluye `dimension`
+  y `cumple` (`true`, `false` o `null`), sin campos de puntaje. `null` significa
+  que falta evidencia explícita o precisión en la oferta, no que el requisito se
+  incumplió. `preguntas_aclaratorias` enumera lo que falta resolver.
 - No se extrae una oferta desde una URL en esta versión. El cliente envía `oferta_texto`.
 
 ## Autenticación
@@ -96,10 +90,14 @@ Requiere Bearer token. `Content-Type: multipart/form-data`. La respuesta es `tex
 
 | Campo | Tipo | Requerido | Regla |
 | --- | --- | --- | --- |
-| `cv_archivo` | archivo | Sí | PDF o DOCX, máximo 5 MiB |
-| `oferta_texto` | texto | Sí | No vacío, máximo 100 000 caracteres |
+| `cv_archivo` | archivo | Uno de los dos | PDF o DOCX, máximo 5 MiB |
+| `cv_id` | texto | Uno de los dos | CV propio ya guardado |
+| `oferta_texto` | texto | Uno de los dos | No vacío, máximo 100 000 caracteres |
+| `oferta_id` | texto | Uno de los dos | Oferta propia ya guardada |
 | `rigor` | texto | No | `moderado` por defecto o `estricto` |
 | `idioma` | texto | No | `es` por defecto o `en` |
+
+Las demás opciones se describen en [Límites, errores y trazas](#límites-errores-y-trazas).
 
 El backend valida y parsea el documento con `DocumentParser`, enmascara el texto con `MaskerPort` y solo después inicia llamadas a los LLM. No se acepta un `usuario_id` en el formulario.
 
@@ -231,21 +229,150 @@ Después de comenzar SSE, el servidor conserva el HTTP `200` del stream y report
   de T11. La API v1 oculta los puntajes preliminares mientras RN09 siga pendiente.
 - La ruta de adaptación, las decisiones y la exportación están implementadas y
   cubiertas con pruebas de API sobre SQLite y un pipeline simulado. El consumo
-  frontend se verificó en navegador con respuestas simuladas, sin llamadas a
-  proveedores LLM. No se ha validado todavía el flujo conjunto contra el backend
-  real, PostgreSQL ni proveedores LLM reales.
-- La clave se configura fuera de Git y nunca se devuelve a clientes. Definir su
-  ciclo de rotación sigue pendiente.
+  frontend contra FastAPI y SQLite está reportado en la rama de Albano. Esta
+  actualización corrió verificaciones automatizadas con dobles, sin llamadas
+  LLM. PostgreSQL y el despliegue siguen pendientes.
+- La clave se configura fuera de Git y nunca se devuelve a clientes. Se cambia
+  con `backend/rotar_clave.py` (pasos en el README); la frecuencia de rotación
+  sigue sin decidirse.
+
+## Límites, errores y trazas
+
+- `POST /api/v1/adaptaciones` admite `cv_archivo` o `cv_id`, y `oferta_texto` u
+  `oferta_id`. Opciones: `rigor` (`moderado`, `estricto`), `idioma` (`es`, `en`),
+  `longitud` (`corta`, `original`, `detallada`), `tono` (`neutro`, `formal`,
+  `directo`), `enfasis` (`equilibrado`, `experiencia`, `habilidades`,
+  `proyectos`, `formacion`), `nivel_puesto` (`sin_especificar`, `practicante`,
+  `junior`, `semi_senior`, `senior`) y `carrera_id`. El rigor y la longitud se
+  hacen cumplir; el resto orienta al reescritor.
+- `POST /api/v1/adaptaciones/{id}/respuestas` recibe
+  `{"respuestas":[{"pregunta_id","texto"}]}`, rechaza datos personales con `422` y
+  devuelve el SSE de una adaptación nueva.
+- La consulta de una adaptación añade `trace_id`, `opciones`, `preguntas`,
+  `explicacion.inicial`, `explicacion.final` (nula hasta decidir todo) y
+  `puntaje.visible: false`.
+- Exportar admite `plantilla_id`; `idioma` y `longitud` son opcionales y, si se
+  envían, deben coincidir con los de la adaptación (`409`).
+- Máximo 10 adaptaciones, 10 cartas y 10 ejecuciones de entrevista por usuario
+  y día, cada tipo con su cupo (hora de Lima, configurable con
+  `LIMITE_DIARIO_UTC_OFFSET`). Al excederlo: `429` con
+  `{"detail":"...","error":{"codigo":"LIMITE_DIARIO","renueva":"..."}}`.
+  `/api/adaptar` consume el mismo cupo.
+- Por IP y minuto: 10 solicitudes que crean adaptaciones; 120 de consulta,
+  decisión y exportación.
+- Cada invocación de un subagente tiene 30 s (un reintento si se agota) y la
+  adaptación completa 3 min. Cada proveedor LLM tiene 14 s
+  (`LLM_TIMEOUT_PROVEEDOR_SEGUNDOS`).
+- Los eventos SSE incluyen `trace_id`. Códigos de error: `tiempo_agotado`,
+  `proveedores_no_disponibles`, `proveedor_no_configurado`, `respuesta_invalida`,
+  `adaptacion_fallida`. Nunca se guarda un resultado parcial.
+- Una oferta con texto idéntico del mismo usuario se reutiliza. Cuando todos los
+  cambios tienen decisión se guarda una versión nueva si el contenido o la
+  plantilla difieren de las anteriores; el CV original no cambia.
+- La migración `0006` es necesaria para estas funciones.
+
+## Historial y comparación
+
+Requieren Bearer token. Todo recurso ajeno responde `404`. Ninguna publica puntaje.
+
+- `GET /api/v1/adaptaciones?oferta_id=` (parámetro opcional):
+  `{"adaptaciones":[{"adaptacion_id","fecha","estado","oferta":{"id","puesto","empresa"},"cv":{"id","nombre_archivo"},"total_versiones"}],"puntaje"}`,
+  de la más reciente a la más antigua.
+- `GET /api/v1/adaptaciones/{id}/versiones`:
+  `{"versiones":[{"id","adaptacion_id","numero","fecha","plantilla","plantilla_id","idioma","longitud","resumen_requisitos"}],"puntaje"}`.
+- `GET /api/v1/adaptaciones/comparar?a=&b=` (ids de versión): `{"a","b","misma_oferta","diferencias":[{"tipo","antes","despues"}],"requisitos":[{"tipo","dimension","termino","estado_a","estado_b"}],"puntaje"}`.
+  `a` y `b` incluyen `contenido` restaurado; `tipo` de una diferencia es
+  `cambiado`, `quitado` o `agregado`. `requisitos` va vacío si las ofertas difieren.
+
+## Carta de presentación
+
+- `POST /api/v1/adaptaciones/{id}/carta`: exige todos los cambios decididos
+  (`409`). Cada párrafo generado debe citar texto literal del CV y pasar el
+  verificador según el rigor; lo demás se descarta. Responde
+  `{"adaptacion_id","estado":"borrador","texto","idioma","editada","desactualizada","preguntas","parrafos_descartados","trace_id"}`.
+  Si no queda ningún párrafo: `422` `SIN_CONTENIDO_RESPALDADO` con
+  `error.preguntas`, y se conserva la carta anterior.
+- `GET /api/v1/adaptaciones/{id}/carta`: la misma forma sin `trace_id`; `404`
+  `SIN_CARTA` si no existe. `desactualizada` indica que la propuesta cambió.
+- `PUT /api/v1/adaptaciones/{id}/carta` con `{"texto"}` (1 a 8000 caracteres):
+  guarda la edición y marca `editada: true`. El texto editado no se verifica.
+
+La carta se guarda cifrada con `CV_MASK_KEY`. No hay exportación de la carta.
+
+## Simulador de entrevista
+
+- `POST /api/v1/adaptaciones/{id}/entrevista` sin cuerpo crea hasta 5 preguntas,
+  cada una ligada a una brecha o a una cita literal del CV y verificada. No exige
+  decidir los cambios. Responde
+  `{"entrevista_id","adaptacion_id","preguntas":[{"id","texto","brecha","cita"}],"respuestas":[],"retroalimentacion":[],"comentarios_descartados","preguntas_descartadas","trace_id"}`.
+  Sin preguntas respaldadas: `422` `SIN_CONTENIDO_RESPALDADO`.
+- Con `{"entrevista_id"?,"respuestas":[{"pregunta_id","texto"}]}` (máximo 5,
+  2000 caracteres cada una) devuelve
+  `retroalimentacion:[{"pregunta_id","fortaleza","mejora"}]`. Las respuestas
+  enviadas reemplazan a las guardadas. Datos personales nuevos o una pregunta
+  repetida: `422`; pregunta o entrevista desconocida: `404`.
+- `GET /api/v1/adaptaciones/{id}/entrevista`: la última; `404` `SIN_ENTREVISTA`.
+
+## Errores de carta y entrevista
+
+Forma: `{"detail","error":{"codigo","mensaje","trace_id"}}`.
+
+| HTTP | `codigo` |
+| --- | --- |
+| `429` | `LIMITE_DIARIO` (incluye `renueva`) |
+| `502` | `proveedores_no_disponibles`, `respuesta_invalida` |
+| `503` | `proveedor_no_configurado`, `SERVICIO_NO_DISPONIBLE` |
+| `504` | `tiempo_agotado` |
+| `500` | `generacion_fallida` |
+
+`PUT` está permitido en CORS.
 
 ## Compatibilidad y alcance pendiente
 
 - `POST /api/adaptar` permanece temporalmente como contrato JSON sin persistencia para pruebas o compatibilidad. La interfaz nueva consume `/api/v1/adaptaciones`.
 - T05 implementa registro/login JWT, validación de roles, invitaciones obligatorias y autenticación de las rutas activas. Los administradores pueden crear, consultar y revocar invitaciones; la cuenta autenticada puede eliminarse con `DELETE /api/v1/auth/cuenta`.
+- Para instalaciones locales en SQLite, `backend/bootstrap_admin.py` permite
+  promover interactivamente la primera cuenta registrada. El comando no opera
+  sobre PostgreSQL y no reemplaza la autenticación administrativa de la API.
 - T11 está integrado de forma preliminar en `/api/adaptar`, con ponderación y
   tratamiento de evidencia ausente definidos y probados; falta validar la
   interpretación completa de RN09 antes de publicar un puntaje definitivo. La
   API persistida v1 no expone los puntajes preliminares.
-- Falta ejecutar la interfaz conectada al flujo persistido real y validar las
-  migraciones y decisiones/exportación en PostgreSQL y con el pipeline/proveedores
-  reales.
+- Falta repetir el recorrido integrado para el cierre del equipo y validar las
+  migraciones y decisiones/exportación en PostgreSQL y en el entorno desplegado.
 - Los responsables revisan este contrato antes de modificar sus módulos: Diego Alejandro Cruz Arce (auth/API/decisiones), Rodrigo Adrián Nuñez Inga (parser/exportación/persistencia), Gonzalo Mario Centeno Alanocca (SSE/orquestación) y Albano Arévalo Gatty (consumo frontend). Victor Manuel Valencia Gomez mantiene el contrato y coordina las pruebas de integración.
+
+### Catálogo y plantillas (N1, N2, N4)
+
+Todas estas rutas requieren JWT. Las rutas `/admin/` exigen rol `administrador`.
+Los listados devuelven arrays JSON ordenados por nombre; sin resultados, `[]`.
+
+| Método y ruta | Entrada | Salida |
+| --- | --- | --- |
+| GET `/api/v1/carreras` | — | Carreras activas, `200` |
+| GET `/admin/carreras` | — | Todas, incluidas inactivas, `200` |
+| POST `/admin/carreras` | CarreraEntrada | CarreraSalida, `201` |
+| PUT `/admin/carreras/{id}` | CarreraEntrada | CarreraSalida, `200` |
+| DELETE `/admin/carreras/{id}` | — | Baja lógica, `204` |
+| GET `/api/v1/plantillas?carrera=` | Nombre de carrera opcional | Plantillas ATS, `200` |
+| GET `/admin/plantillas` | — | Todas las plantillas, `200` |
+| POST `/admin/plantillas` | PlantillaEntrada | PlantillaSalida, `201` |
+| PUT `/admin/plantillas/{id}` | PlantillaEntrada | PlantillaSalida, `200` |
+| DELETE `/admin/plantillas/{id}` | — | Eliminación, `204`; versiones conservan su contenido y estilo |
+
+`CarreraEntrada`: `{"nombre":"Informática","palabras_clave":["Python"],"competencias":["Pruebas"],"activa":true}`. Listas de hasta 50 términos, sin términos vacíos, duplicados ni saltos de línea; cada término hasta 120 caracteres. Nombre único, hasta 255 caracteres. La salida añade `id`. Al renombrar se actualizan las referencias por nombre del catálogo (plantillas y biblioteca). Baja lógica conserva los datos relacionados.
+
+`PlantillaEntrada`: `{"nombre":"ATS informática","carrera":"Informática","nivel":"practicante","clave_exportador":"clasica","orden_secciones":["educacion","experiencia","habilidades"]}`. La carrera debe estar activa. Estilo `clasica` o `compacta`; nivel `sin_especificar`, `practicante`, `junior`, `semi_senior`, `senior`. El orden admite los identificadores del parser: `perfil`, `experiencia`, `educacion`, `habilidades`, `proyectos`, `idiomas`, `certificaciones`, `logros`, `contacto`, sin repetición. La salida añade `id` y `compatible_ats` (verdadero). Para exportar se usa el `plantilla_id` ya admitido por la ruta de exportación.
+
+Errores: `401` sin autenticación, `403` sin rol, `404` ID inexistente, `409` carrera duplicada, `422` datos inválidos y `429` por límite de lecturas. No se devuelven puntajes. N4 reutiliza la guía existente: palabras clave y competencias del catálogo, y nombres de secciones frecuentes de ejemplos aprobados de esa carrera; ningún fragmento de los ejemplos se envía al modelo.
+
+### N3 — Biblioteca de ejemplos
+
+Rutas con JWT, sin llamadas a modelos ni uso del mapa reversible.
+
+- `POST /api/v1/biblioteca/previa`: `{cv_id, carrera, terminos: []}` (carrera activa por nombre; términos opcionales, máximo 50 de 200 caracteres). `200`: `{previa_id, texto_anonimizado, vence, aviso}`. Extrae el original cifrado del CV propio, retira cabecera y contacto y aplica reglas conservadoras de eliminación de líneas. Solo guarda texto anonimizado provisional, con caducidad de 15 minutos. No garantiza anonimato total; exige revisión humana. `404` si el recurso es ajeno o inexistente; `409` si el original protegido no se puede leer; `422` si no hay secciones con contenido apto o términos inválidos.
+- `POST /api/v1/biblioteca/ejemplos`: `{previa_id, acepto: true}`. `201`: `{ejemplo_id, carrera}`. Consume la previa propia, vigente y de un solo uso en la misma transacción de publicación. `404` si es ajena, vencida o consumida; `422` sin consentimiento explícito; `409` si la carrera está inactiva. El ejemplo no tiene relación con la cuenta ni ruta de retirada. Nunca se almacena el mapa reversible en la biblioteca.
+
+### N5 — Revisión del CV
+
+- `GET /api/v1/adaptaciones/{id}/revision`: JWT, `404` para adaptaciones ajenas. `200`: `{origen: "original" | "decidido", errores: [{codigo,mensaje,linea}], recomendaciones: [{codigo,mensaje,linea}], limitaciones}`. `linea` puede ser `null`. Revisa el texto enmascarado original mientras haya decisiones pendientes y el texto con cambios aprobados cuando la adaptación esté lista. `409` si los cambios aprobados son inconsistentes. Solo lectura, sin LLM ni diccionario: detecta espacios y puntuación básica, y recomienda secciones y estructura; no garantiza corrección ortográfica integral ni formato ATS.

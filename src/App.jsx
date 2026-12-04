@@ -4,6 +4,11 @@ import Registro from "./pages/Registro";
 import SubirCV from "./pages/SubirCV";
 import Progreso from "./pages/Progreso";
 import Aprobar from "./pages/Aprobar";
+import InfoPage from "./pages/InfoPage";
+import Preparacion from "./pages/Preparacion";
+import Catalogo from "./pages/Catalogo";
+import Biblioteca from "./pages/Biblioteca";
+import Revision from "./pages/Revision";
 
 // Componente para proteger rutas privadas
 function RutaProtegida({ children }) {
@@ -17,7 +22,10 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Navigate to="/login" replace />} />
         <Route path="/login" element={<Login />} />
-        <Route path="/registro" element={<Registro/>} />
+        <Route path="/registro" element={<Registro />} />
+        <Route path="/recuperar" element={<InfoPage topic="recuperar" />} />
+        <Route path="/privacidad" element={<InfoPage topic="privacidad" />} />
+        <Route path="/terminos" element={<InfoPage topic="terminos" />} />
         <Route
           path="/subir-cv"
           element={
@@ -42,6 +50,18 @@ export default function App() {
             </RutaProtegida>
           }
         />
+        <Route
+          path="/preparacion"
+          element={
+            <RutaProtegida>
+              <Preparacion />
+            </RutaProtegida>
+          }
+        />
+        <Route path="/admin/catalogo" element={<RutaProtegida><Catalogo /></RutaProtegida>} />
+        <Route path="/biblioteca" element={<RutaProtegida><Biblioteca /></RutaProtegida>} />
+        <Route path="/adaptaciones/:adaptacionId/revision" element={<RutaProtegida><Revision /></RutaProtegida>} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   );
