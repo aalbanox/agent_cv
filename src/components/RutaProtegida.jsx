@@ -24,5 +24,5 @@ export default function RutaProtegida({ children }) {
     };
   }, [navigate]);
 
-  return token ? children : <Navigate to="/login" replace />;
+  return token ? <div className="app-workspace">{children}</div> : <Navigate to="/login" replace />;
 }

@@ -12,9 +12,25 @@ export async function listarAdaptaciones(_, signal) {
   return adaptaciones;
 }
 
-export async function listarVersiones(adaptacionId, signal) {
-  const { versiones } = await leerHistorial(`${BASE}/${encodeURIComponent(adaptacionId)}/versiones`, signal);
-  return versiones;
+export async function listarHistorialVersiones(_, signal) {
+  const { adaptaciones } = await leerHistorial(`${BASE}?incluir_versiones=true`, signal);
+  return adaptaciones;
+}
+
+function rutaVersion({ adaptacionId, id }) {
+  return `${BASE}/${encodeURIComponent(adaptacionId)}/versiones/${encodeURIComponent(id)}`;
+}
+
+export function consultarVersion(version, signal) {
+  return leerHistorial(rutaVersion(version), signal);
+}
+
+export async function descargarVersion(version, formato) {
+  const parametros = new URLSearchParams({ formato });
+  const response = await apiRequest(`${rutaVersion(version)}/archivo?${parametros}`, {
+    headers: getAuthHeaders(),
+  });
+  return response.blob();
 }
 
 export function compararVersiones([primera, segunda], signal) {

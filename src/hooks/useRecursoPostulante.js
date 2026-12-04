@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 export default function useRecursoPostulante(cargar, argumento) {
   const [resultado, setResultado] = useState({ datos: null, error: null, cargando: true });
@@ -19,10 +19,10 @@ export default function useRecursoPostulante(cargar, argumento) {
     return () => controller.abort();
   }, [cargar, argumento, intento]);
 
-  const recargar = () => {
+  const recargar = useCallback(() => {
     setResultado({ datos: null, error: null, cargando: true });
     setIntento((valor) => valor + 1);
-  };
+  }, []);
 
   return { ...resultado, recargar };
 }

@@ -1,17 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap');
-
 .progreso-page {
-  --bg-white: #ffffff;
-  --bg-paper: #f6f5f1;
-  --bg-subtle: #fafaf8;
-  --ink-primary: #18181b;
-  --ink-secondary: #52525b;
-  --ink-muted: #71717a;
-  --border-light: #e4e4e7;
-  --border-strong: #d4d4d8;
-  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-serif: 'Instrument Serif', Georgia, serif;
-
   min-height: 100vh;
   background-color: var(--bg-paper);
   color: var(--ink-primary);
@@ -51,7 +38,7 @@
 .progreso-panel h1 {
   max-width: 570px;
   margin: 0 0 10px;
-  font-family: var(--font-serif);
+  font-family: var(--font-display);
   font-size: 39px;
   font-weight: 400;
   letter-spacing: -0.015em;
@@ -194,7 +181,7 @@
   border: 1px solid var(--border-strong);
   border-radius: 50%;
   color: var(--ink-secondary);
-  font-family: var(--font-serif);
+  font-family: var(--font-display);
   font-size: 12px;
   line-height: 1;
 }
@@ -223,7 +210,7 @@
 }
 
 .progreso-complete button {
-  min-height: 40px;
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;

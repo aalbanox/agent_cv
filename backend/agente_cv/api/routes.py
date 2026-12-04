@@ -8,7 +8,7 @@ import time
 from datetime import datetime
 from typing import AsyncGenerator, Callable
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
@@ -130,6 +130,30 @@ class PeticionAdaptacion(BaseModel):
 @router.get("/api/health")
 def health_check() -> dict[str, str]:
     return {"status": "ok"}
+
+
+class UsoDiarioResponse(BaseModel):
+    usadas: int
+    limite: int
+    ahora: datetime
+    renueva: datetime
+
+
+@router.get("/api/v1/uso-diario", dependencies=[Depends(verify_read_rate_limit)])
+def consultar_uso_diario(
+    response: Response,
+    usuario=Depends(get_current_user),
+    session: Session = Depends(get_db),
+    ahora: datetime = Depends(get_ahora),
+) -> UsoDiarioResponse:
+    response.headers["Cache-Control"] = "private, no-store"
+    _, renueva = ejecuciones.ventana_del_dia(ahora)
+    return UsoDiarioResponse(
+        usadas=ejecuciones.usadas_hoy(session, usuario.id, ahora),
+        limite=ejecuciones.LIMITE_DIARIO,
+        ahora=ahora,
+        renueva=renueva,
+    )
 
 
 def _sse_event(payload: dict) -> str:

@@ -1,51 +1,90 @@
+import { useRef } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { apiRequest } from '../services/apiClient';
 import { cerrarSesion } from '../services/authService';
+import useRecursoPostulante from '../hooks/useRecursoPostulante';
 import { safeGetStoredUser } from '../utils/storage';
+import { Icon } from './Icon';
+import UsoDiario from './UsoDiario';
+import useUsoDiario from '../hooks/useUsoDiario';
+
+async function consultarEstado(_, signal) {
+  const response = await apiRequest('/api/health', { signal });
+  return response.json();
+}
+
+function MenuPostulante({ usuario, uso, cerrarMenu, salir }) {
+  const nombre = usuario.nombre || usuario.email || 'Mi cuenta';
+  const iniciales = nombre.split(/\s+/).slice(0, 2).map((parte) => parte[0]).join('').toUpperCase();
+
+  return (
+    <>
+      <div className="app-sidebar-heading">
+        <Link to="/subir-cv" className="app-brand" onClick={cerrarMenu} aria-label="AgenteCV, inicio">
+          <span className="app-brand-mark"><Icon name="spark" /></span>
+          <span>Agente<strong>CV</strong></span>
+        </Link>
+        {cerrarMenu && <button type="button" className="app-icon-button" onClick={cerrarMenu} aria-label="Cerrar menú"><Icon name="close" /></button>}
+      </div>
+      <nav className="app-navigation" aria-label="Área del postulante">
+        <div className="app-nav-group">
+          <span>Postulaciones</span>
+          <NavLink to="/subir-cv" onClick={cerrarMenu}><Icon name="briefcase" />Adaptar CV</NavLink>
+          <NavLink to="/historial" onClick={cerrarMenu}><Icon name="history" />Historial</NavLink>
+        </div>
+        <div className="app-nav-group">
+          <span>Cuenta</span>
+          <NavLink to="/mis-datos" onClick={cerrarMenu}><Icon name="shield" />Mis datos</NavLink>
+        </div>
+      </nav>
+      <div className="app-sidebar-footer">
+        <UsoDiario uso={uso} />
+        <Link to="/mis-datos" className="app-profile" onClick={cerrarMenu}>
+          <span className="app-avatar" aria-hidden="true">{iniciales}</span>
+          <span className="app-profile-name"><strong>{nombre}</strong><span>{usuario.rol === 'administrador' ? 'Administrador' : 'Postulante'}</span></span>
+          <Icon name="chevron" />
+        </Link>
+        <button type="button" className="app-logout" onClick={salir}><Icon name="logout" />Cerrar sesión</button>
+      </div>
+    </>
+  );
+}
 
 export default function AppTopbar() {
+  const menu = useRef(null);
   const navigate = useNavigate();
   const usuario = safeGetStoredUser();
+  const estado = useRecursoPostulante(consultarEstado);
+  const uso = useUsoDiario();
+  const activo = estado.datos?.status === 'ok';
+  const cerrarMenu = () => menu.current?.close();
 
-  const handleLogout = () => {
+  const salir = () => {
+    cerrarMenu();
     cerrarSesion();
     navigate('/login', { replace: true });
   };
 
   return (
-    <header className="app-topbar">
-      <Link to="/subir-cv" className="app-brand" aria-label="AgenteCV, subir CV">
-        <span className="app-brand-mark" aria-hidden="true">
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-            <polyline points="14 2 14 8 20 8" />
-            <line x1="8" y1="13" x2="16" y2="13" />
-            <line x1="8" y1="17" x2="13" y2="17" />
-          </svg>
-        </span>
-        <span className="app-brand-name">AgenteCV</span>
-      </Link>
-
-      <nav className="app-navigation" aria-label="Área del postulante">
-        <NavLink to="/subir-cv">Adaptar CV</NavLink>
-        <NavLink to="/historial">Historial</NavLink>
-        <NavLink to="/mis-datos">Mis datos</NavLink>
-      </nav>
-
-      <div className="app-account">
-        <span className="app-account-email">{usuario.email || 'Mi cuenta'}</span>
-        <button type="button" className="app-logout" onClick={handleLogout}>
-          Cerrar sesión
+    <>
+      <aside className="app-sidebar">
+        <MenuPostulante usuario={usuario} uso={uso} salir={salir} />
+      </aside>
+      <dialog className="app-menu-dialog" ref={menu} aria-label="Menú de AgenteCV">
+        <MenuPostulante usuario={usuario} uso={uso} cerrarMenu={cerrarMenu} salir={salir} />
+      </dialog>
+      <header className="app-topbar">
+        <button type="button" className="app-icon-button app-menu-button" onClick={() => menu.current?.showModal()} aria-label="Abrir menú">
+          <Icon name="menu" />
         </button>
-      </div>
-    </header>
+        <div className="app-operacion" role="status">
+          <span className={`app-indicador${activo ? ' app-indicador--activo' : ''}`} aria-hidden="true" />
+          {estado.cargando ? 'Comprobando conexión…' : activo ? 'Backend activo' : 'Backend sin conexión'}
+        </div>
+        <Link to="/privacidad" state={{ desdeApp: true }} className="app-privacidad" aria-label="Privacidad y manejo del CV">
+          <Icon name="shield" /><span>Privacidad</span>
+        </Link>
+      </header>
+    </>
   );
 }

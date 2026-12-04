@@ -1,21 +1,21 @@
-@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap');
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap");
 
 :root {
   --bg-white: #ffffff;
-  --bg-paper: #f6f5f1;
-  --bg-subtle: #fafaf8;
-  --ink-primary: #18181b;
-  --ink-secondary: #52525b;
-  --ink-muted: #686871;
-  --border-light: #e4e4e7;
-  --border-strong: #d4d4d8;
-  --accent-forest: #1b4332;
-  --accent-forest-bg: #eef5f1;
+  --bg-paper: #f5f7fb;
+  --bg-subtle: #f7f8fa;
+  --ink-primary: #172033;
+  --ink-secondary: #445069;
+  --ink-muted: #5d6980;
+  --border-light: #e2e5eb;
+  --border-strong: #d9dde5;
+  --accent-forest: #594bb7;
+  --accent-forest-bg: #f0edff;
   --error-text: #991b1b;
   --error-bg: #fef2f2;
   --error-border: #fecaca;
-  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-serif: 'Instrument Serif', Georgia, serif;
+  --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: 'Manrope', system-ui, sans-serif;
 }
 
 *,
@@ -43,123 +43,277 @@ body {
   line-height: 1.5;
 }
 
-.app-topbar {
+.app-workspace {
+  --sidebar-width: 260px;
+  min-width: 0;
+  min-height: 100vh;
+  padding-left: var(--sidebar-width);
+}
+
+.app-sidebar,
+.app-menu-dialog[open] {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: var(--sidebar-width);
+  display: flex;
+  flex-direction: column;
+  background: #111a2e;
+  color: #c8d0e0;
+  z-index: 40;
+}
+
+.app-menu-dialog {
+  width: min(300px, 90vw);
+  height: 100dvh;
+  max-height: none;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.app-menu-dialog[open] {
+  width: min(300px, 90vw);
+}
+
+.app-menu-dialog::backdrop {
+  background: rgb(17 24 39 / 65%);
+}
+
+.app-sidebar-heading {
   min-height: 76px;
-  padding: 0 6.5%;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  background-color: var(--bg-white);
-  border-bottom: 1px solid var(--border-light);
+  gap: 8px;
+  padding: 0 20px;
+  border-bottom: 1px solid #253047;
 }
 
 .app-brand {
-  min-height: 44px;
   display: inline-flex;
+  min-height: 44px;
   align-items: center;
   gap: 10px;
-  color: var(--ink-primary);
+  color: #fff;
+  font: 800 20px/1 var(--font-display);
   text-decoration: none;
 }
 
-.app-brand-mark {
-  width: 30px;
-  height: 30px;
-  border: 1px solid var(--ink-primary);
-  border-radius: 7px;
-  display: grid;
-  place-items: center;
-  background-color: var(--bg-white);
+.app-brand strong {
+  color: #a496ff;
 }
 
-.app-brand-name {
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+.app-brand-mark {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  place-items: center;
+  border-radius: 11px;
+  background: linear-gradient(145deg, #7868ef, #a697ff);
+  color: #fff;
+  box-shadow: 0 8px 24px #7665ed40;
 }
 
 .app-navigation {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0 12px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 12px;
 }
 
-.app-navigation a {
-  display: inline-flex;
-  align-items: center;
-  padding: 6px;
+.app-nav-group {
+  margin-bottom: 16px;
+}
+
+.app-nav-group > span {
+  display: block;
+  margin: 0 10px 6px;
+  color: #a1adc3;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
+.app-navigation a,
+.app-logout,
+.app-profile {
+  display: flex;
   min-height: 44px;
-  color: var(--ink-secondary);
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 8px;
+  color: #d7def0;
   font-size: 14px;
   text-decoration: none;
 }
 
-.app-navigation a[aria-current="page"],
-.app-navigation a:hover {
-  color: var(--ink-primary);
-  text-decoration: underline;
-  text-underline-offset: 4px;
+.app-navigation svg,
+.app-logout svg {
+  flex: none;
+  color: #9ba9c4;
 }
 
-.app-navigation a:focus-visible {
-  outline: 2px solid var(--accent-forest);
-  outline-offset: 2px;
+.app-navigation a:hover,
+.app-profile:hover,
+.app-logout:hover {
+  background: #1b2740;
+  color: #fff;
 }
 
-.app-account {
-  display: flex;
-  align-items: center;
-  gap: 22px;
+.app-navigation a[aria-current="page"] {
+  background: #2a2754;
+  color: #e3ddff;
+  font-weight: 700;
 }
 
-.app-account-email {
-  max-width: 240px;
+.app-navigation a[aria-current="page"] svg {
+  color: #a89aff;
+}
+
+.app-sidebar-footer {
+  padding: 12px;
+  border-top: 1px solid #253047;
+}
+
+.app-avatar {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: #d8d2ff;
+  color: #3d347e;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.app-profile-name {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.app-profile-name strong {
   overflow: hidden;
-  color: var(--ink-secondary);
-  font-size: 12.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: #fff;
+}
+
+.app-profile-name > span {
+  color: #a1adc3;
+  font-size: 12px;
 }
 
 .app-logout {
-  min-height: 44px;
-  padding: 7px 0;
   border: 0;
   background: transparent;
-  color: var(--ink-secondary);
-  font: inherit;
-  font-size: 12.5px;
+  font-family: inherit;
+  text-align: left;
   cursor: pointer;
-  transition: color 0.15s ease;
 }
 
-.app-logout:hover {
-  color: var(--ink-primary);
+.app-icon-button {
+  display: inline-grid;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.app-sidebar-heading .app-icon-button {
+  margin-left: auto;
+}
+
+.app-sidebar :focus-visible,
+.app-menu-dialog :focus-visible {
+  outline: 2px solid #c4baff;
+  outline-offset: 2px;
+}
+
+.app-topbar {
+  position: sticky;
+  z-index: 10;
+  top: 0;
+  display: flex;
+  min-height: 62px;
+  align-items: center;
+  gap: 12px;
+  padding: 0 32px;
+  border-bottom: 1px solid var(--border-light);
+  background: var(--bg-white);
+}
+
+.app-operacion {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.app-indicador {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 100%;
+  background: #8b96ab;
+}
+
+.app-indicador--activo {
+  background: #149c70;
+  box-shadow: 0 0 0 4px #149c7018;
+}
+
+.app-privacidad {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: #166447;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.app-privacidad:hover {
   text-decoration: underline;
 }
 
-@media (max-width: 680px) {
-  .app-topbar {
-    min-height: 66px;
-    padding: 0 16px;
-    column-gap: 12px;
-    row-gap: 0;
-    flex-wrap: wrap;
+.app-menu-button {
+  display: none;
+}
+
+@media (max-width: 980px) {
+  .app-workspace {
+    padding-left: 0;
   }
 
-  .app-navigation {
-    order: 1;
-    flex-basis: 100%;
-  }
-
-  .app-account {
-    gap: 12px;
-  }
-
-  .app-account-email {
+  .app-sidebar {
     display: none;
+  }
+
+  .app-menu-button {
+    display: inline-grid;
+  }
+
+  .app-topbar {
+    padding: 0 14px;
+    gap: 8px;
   }
 }
 
@@ -176,4 +330,70 @@ body {
     animation-duration: .01ms !important;
     transition-duration: .01ms !important;
   }
+}
+
+.app-uso-diario {
+  margin-bottom: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #172238;
+  color: #d7def0;
+}
+
+.app-uso-encabezado {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.app-uso-encabezado strong {
+  color: #fff;
+  white-space: nowrap;
+}
+
+.app-uso-diario progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 5px;
+  margin: 9px 0;
+  border: 0;
+  border-radius: 999px;
+  background: #303d54;
+  accent-color: #8b7cf6;
+}
+
+.app-uso-diario progress::-webkit-progress-bar {
+  border-radius: 999px;
+  background: #303d54;
+}
+
+.app-uso-diario progress::-webkit-progress-value {
+  border-radius: 999px;
+  background: #8b7cf6;
+}
+
+.app-uso-diario progress::-moz-progress-bar {
+  border-radius: 999px;
+  background: #8b7cf6;
+}
+
+.app-uso-diario p {
+  margin: 3px 0 0;
+  color: #a1adc3;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-uso-diario button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  color: #d7def0;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
 }

@@ -1,9 +1,9 @@
 import EstadoRecursoPostulante from './EstadoRecursoPostulante';
 import useRecursoPostulante from '../hooks/useRecursoPostulante';
 import { listarCarreras, OPCIONES } from '../services/opcionesAdaptacion';
+import { Icon } from './Icon';
 
 const CAMPOS = {
-  rigor: 'Rigor',
   longitud: 'Longitud',
   idioma: 'Idioma',
   tono: 'Tono',
@@ -22,24 +22,20 @@ function CampoOpcion({ nombre }) {
   );
 }
 
-export default function OpcionesAdaptacion() {
+export default function OpcionesAdaptacion({ rigor, setRigor }) {
   const carreras = useRecursoPostulante(listarCarreras);
   return (
-    <section className="upload-card" aria-labelledby="opciones-adaptacion">
-      <h2 id="opciones-adaptacion" className="upload-fields-title">Opciones de adaptación</h2>
-      <fieldset className="upload-options">
-        <legend>Reglas de la adaptación</legend>
-        <p>El rigor limita los cambios permitidos y la longitud controla la extensión.</p>
-        <div className="upload-options-grid">
-          <CampoOpcion nombre="rigor" />
-          <CampoOpcion nombre="longitud" />
+    <>
+      <section className="upload-card" aria-labelledby="opciones-adaptacion">
+        <div className="upload-card-heading">
+          <span className="upload-step" aria-hidden="true">02</span>
+          <div>
+            <h2 id="opciones-adaptacion">Personalización</h2>
+            <p>La longitud controla la extensión. El resto orienta la redacción.</p>
+          </div>
         </div>
-      </fieldset>
-      <fieldset className="upload-options">
-        <legend>Preferencias de redacción</legend>
-        <p>Estas opciones orientan la propuesta.</p>
         <div className="upload-options-grid">
-          {['idioma', 'tono', 'enfasis', 'nivel_puesto'].map((nombre) => <CampoOpcion key={nombre} nombre={nombre} />)}
+          {Object.keys(CAMPOS).map((nombre) => <CampoOpcion key={nombre} nombre={nombre} />)}
           {carreras.datos?.length > 0 && (
             <div className="upload-option">
               <label htmlFor="opcion-carrera">Carrera</label>
@@ -54,7 +50,29 @@ export default function OpcionesAdaptacion() {
         {!carreras.cargando && !carreras.error && !carreras.datos?.length && (
           <p>{carreras.datos === null ? 'El catálogo de carreras no está disponible en esta instalación.' : 'Aún no hay carreras en el catálogo.'}</p>
         )}
-      </fieldset>
-    </section>
+      </section>
+      <section className="upload-card" aria-labelledby="titulo-rigor">
+        <div className="upload-card-heading">
+          <span className="upload-step" aria-hidden="true">03</span>
+          <div>
+            <h2 id="titulo-rigor">Rigor del verificador</h2>
+            <p>Elige qué nivel de reformulación podrá llegar a tu revisión.</p>
+          </div>
+        </div>
+        <fieldset className="upload-rigor">
+          <legend>Rigor</legend>
+          <div className="upload-source-grid">
+            {OPCIONES.rigor.map(([valor, etiqueta]) => (
+              <label key={valor}>
+                <input type="radio" name="rigor" value={valor} checked={rigor === valor} onChange={() => setRigor(valor)} />
+                <Icon name={valor === 'estricto' ? 'shield' : 'spark'} />
+                <strong>{etiqueta}</strong>
+                <small>{valor === 'estricto' ? 'Solo acepta el nivel 0' : 'Acepta niveles 0 y 1'}</small>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      </section>
+    </>
   );
 }

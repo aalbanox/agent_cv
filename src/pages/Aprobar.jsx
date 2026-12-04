@@ -5,6 +5,7 @@ import {
   decidirCambio,
   exportarAdaptacion,
 } from '../services/cvService';
+import { guardarDescarga } from '../utils/guardarDescarga';
 import AppTopbar from '../components/AppTopbar';
 import DetalleRequisitos from '../components/DetalleRequisitos';
 import PreguntasAdaptacion from '../components/PreguntasAdaptacion';
@@ -143,14 +144,7 @@ export default function Aprobar() {
 
     try {
       const { blob, nombreArchivo } = await exportarAdaptacion(adaptacionId, formato);
-      const downloadUrl = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = downloadUrl;
-      link.download = cleanFilename(nombreArchivo, formato);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 0);
+      guardarDescarga(blob, cleanFilename(nombreArchivo, formato));
       setExportacionExitosa(true);
     } catch (error) {
       setErrorExportacion(error?.message || 'No se pudo exportar la propuesta.');

@@ -1,17 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap');
-
 .aprobar-page {
-  --bg-white: #ffffff;
-  --bg-paper: #f6f5f1;
-  --bg-subtle: #fafaf8;
-  --ink-primary: #18181b;
-  --ink-secondary: #52525b;
-  --ink-muted: #71717a;
-  --border-light: #e4e4e7;
-  --border-strong: #d4d4d8;
-  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-serif: 'Instrument Serif', Georgia, serif;
-
   min-height: 100vh;
   background-color: var(--bg-paper);
   color: var(--ink-primary);
@@ -54,7 +41,7 @@
 
 .aprobar-heading-row h1 {
   margin: 0 0 9px;
-  font-family: var(--font-serif);
+  font-family: var(--font-display);
   font-size: 43px;
   font-weight: 400;
   letter-spacing: -0.015em;

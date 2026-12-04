@@ -2,7 +2,7 @@ import { apiRequest, getAuthHeaders } from './apiClient';
 
 export const OPCIONES = {
   rigor: [['moderado', 'Moderado'], ['estricto', 'Estricto']],
-  longitud: [['original', 'Similar al original'], ['corta', 'Corta'], ['detallada', 'Detallada']],
+  longitud: [['original', 'Original'], ['corta', 'Corta'], ['detallada', 'Detallada']],
   idioma: [['es', 'Español'], ['en', 'Inglés']],
   tono: [['neutro', 'Neutro'], ['formal', 'Formal'], ['directo', 'Directo']],
   enfasis: [['equilibrado', 'Equilibrado'], ['experiencia', 'Experiencia'], ['habilidades', 'Habilidades'], ['proyectos', 'Proyectos'], ['formacion', 'Formación']],

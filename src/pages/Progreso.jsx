@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import AppTopbar from '../components/AppTopbar';
 import { ejecutarOptimizacionCV } from '../services/cvService';
+import { avisarCambioDeUso } from '../services/usoDiarioService';
 import ServerWaitNotice from '../components/ServerWaitNotice';
 import './Progreso.css';
 import './Postulante.css';
@@ -52,8 +53,9 @@ export default function Progreso() {
         const result = await ejecutarOptimizacionCV({
           solicitud,
           signal: controller.signal,
-          onProgress: ({ stage, message: progressMessage }) => {
+          onProgress: ({ stage, status, message: progressMessage }) => {
             if (!active) return;
+            if (status === 'iniciando') avisarCambioDeUso();
             setEtapa(stage);
             if (progressMessage) setMensaje(progressMessage);
           },
@@ -73,7 +75,10 @@ export default function Progreso() {
         if (!active || requestError?.name === 'AbortError') return;
         setError(requestError);
       } finally {
-        if (active) setIsLoading(false);
+        if (active) {
+          avisarCambioDeUso();
+          setIsLoading(false);
+        }
       }
     }, 0);
 

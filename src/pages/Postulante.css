@@ -9,7 +9,7 @@
 
 .postulante-intro h1 {
   margin: 0;
-  font: 400 clamp(36px, 6vw, 52px)/1.05 var(--font-serif);
+  font: 400 clamp(36px, 6vw, 52px)/1.05 var(--font-display);
 }
 
 .postulante-main p,
@@ -28,7 +28,7 @@
 .postulante-card h2,
 .postulante-dialogo h2 {
   margin: 0 0 10px;
-  font: 400 29px/1.12 var(--font-serif);
+  font: 400 29px/1.12 var(--font-display);
 }
 
 .postulante-card h3,

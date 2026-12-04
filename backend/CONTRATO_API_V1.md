@@ -258,6 +258,12 @@ Después de comenzar SSE, el servidor conserva el HTTP `200` del stream y report
   `LIMITE_DIARIO_UTC_OFFSET`). Al excederlo: `429` con
   `{"detail":"...","error":{"codigo":"LIMITE_DIARIO","renueva":"..."}}`.
   `/api/adaptar` consume el mismo cupo.
+
+- `GET /api/v1/uso-diario` requiere Bearer token y devuelve
+  `{"usadas":3,"limite":10,"ahora":"2026-12-04T13:00:00Z","renueva":"2026-12-05T05:00:00Z"}`.
+  Cuenta las adaptaciones del usuario autenticado con la misma regla del
+  límite diario. La barra del postulante usa `ahora` y `renueva` para calcular
+  la cuenta regresiva y vuelve a consultar cuando se renueva el cupo.
 - Por IP y minuto: 10 solicitudes que crean adaptaciones; 120 de consulta,
   decisión y exportación.
 - Cada invocación de un subagente tiene 30 s (un reintento si se agota) y la
@@ -299,6 +305,9 @@ Requieren Bearer token. Todo recurso ajeno responde `404`. Ninguna publica punta
 - `GET /api/v1/adaptaciones?oferta_id=` (parámetro opcional):
   `{"adaptaciones":[{"adaptacion_id","fecha","estado","oferta":{"id","puesto","empresa"},"cv":{"id","nombre_archivo"},"total_versiones"}],"puntaje"}`,
   de la más reciente a la más antigua.
+  Con `incluir_versiones=true`, cada adaptación incluye `versiones` con
+  `id`, `numero`, `fecha`, `idioma` y `longitud`, en orden descendente por
+  número. El listado no incluye el texto del CV.
 - `GET /api/v1/adaptaciones/{id}/versiones`:
   `{"versiones":[{"id","adaptacion_id","numero","fecha","plantilla","plantilla_id","idioma","longitud","resumen_requisitos"}],"puntaje"}`.
 - `GET /api/v1/adaptaciones/comparar?a=&b=` (ids de versión): `{"a","b","misma_oferta","diferencias":[{"tipo","antes","despues"}],"requisitos":[{"tipo","dimension","termino","estado_a","estado_b"}],"puntaje"}`.
@@ -308,6 +317,13 @@ Requieren Bearer token. Todo recurso ajeno responde `404`. Ninguna publica punta
 El frontend muestra estas rutas en **Historial**, permite reabrir la revisión y
 comparar dos versiones guardadas, incluso de adaptaciones distintas. Los estados
 por requisito aparecen cuando las versiones pertenecen a la misma oferta.
+
+- `GET /api/v1/adaptaciones/{id}/versiones/{version_id}` devuelve el contenido
+  restaurado de la versión junto a sus metadatos.
+- `GET /api/v1/adaptaciones/{id}/versiones/{version_id}/archivo?formato=pdf`
+  descarga el contenido de esa versión guardada. Admite `pdf` y `docx`.
+  La consulta y la descarga requieren propiedad, tienen `Cache-Control: private,
+  no-store` y no crean versiones nuevas ni consumen cupo.
 
 ## Mis datos en el frontend
 

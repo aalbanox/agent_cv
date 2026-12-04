@@ -2,14 +2,17 @@
 from difflib import SequenceMatcher
 
 from cryptography.fernet import Fernet
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import select
 
+from agente_cv.adapters.exporter import DocumentExporter
 from agente_cv.adapters.repository import SQLRepository
 from agente_cv.api.adaptations import _mapa_cv, _restaurar_valores
 from agente_cv.api.master_cv_routes import get_cipher, get_masker, get_repo
 from agente_cv.api.routes import verify_read_rate_limit
 from agente_cv.db import models as m
+from agente_cv.export_text import reordenar_secciones
+from agente_cv.ports.documents import Formato
 from agente_cv.ports.masker import MaskerPort
 from agente_cv.services.explicacion import ESTADO_PUNTAJE, explicar
 
@@ -35,6 +38,7 @@ def _resumen_version(version: m.VersionCV) -> dict:
 @router.get("")
 def listar_adaptaciones(
     oferta_id: str | None = Query(None),
+    incluir_versiones: bool = Query(False),
     _: None = Depends(verify_read_rate_limit),
     repo: SQLRepository = Depends(get_repo),
 ) -> dict:
@@ -49,9 +53,22 @@ def listar_adaptaciones(
     )
     if oferta_id:
         consulta = consulta.where(m.Adaptacion.oferta_id == oferta_id)
-    versiones: dict[str, int] = {}
-    for version in repo.list(m.VersionCV):
-        versiones[version.adaptacion_id] = versiones.get(version.adaptacion_id, 0) + 1
+    version = m.VersionCV
+    consulta_versiones = (
+        select(version.id, version.adaptacion_id, version.numero, version.fecha, version.idioma, version.longitud)
+        .join(m.Adaptacion, m.Adaptacion.id == version.adaptacion_id)
+        .where(m.Adaptacion.usuario_id == repo.usuario_id)
+        .order_by(version.numero.desc())
+    )
+    if oferta_id:
+        consulta_versiones = consulta_versiones.where(m.Adaptacion.oferta_id == oferta_id)
+
+    versiones: dict[str, list[dict]] = {}
+    for fila in repo.session.execute(consulta_versiones):
+        versiones.setdefault(fila.adaptacion_id, []).append(
+            {"id": fila.id, "numero": fila.numero, "fecha": fila.fecha.isoformat(),
+             "idioma": fila.idioma, "longitud": fila.longitud}
+        )
     return {
         "adaptaciones": [
             {
@@ -60,7 +77,8 @@ def listar_adaptaciones(
                 "estado": adaptacion.estado,
                 "oferta": {"id": oferta.id, "puesto": oferta.puesto, "empresa": oferta.empresa},
                 "cv": {"id": adaptacion.cv_id, "nombre_archivo": nombre},
-                "total_versiones": versiones.get(adaptacion.id, 0),
+                "total_versiones": len(versiones.get(adaptacion.id, [])),
+                **({"versiones": versiones.get(adaptacion.id, [])} if incluir_versiones else {}),
             }
             for adaptacion, oferta, nombre in repo.session.execute(consulta)
         ],
@@ -79,12 +97,7 @@ def comparar_versiones(
 ) -> dict:
     lados = []
     for version_id in (a, b):
-        version = repo.get(m.VersionCV, version_id)
-        adaptacion = repo.get(m.Adaptacion, version.adaptacion_id) if version else None
-        cv = repo.get(m.CV, adaptacion.cv_id) if adaptacion else None
-        if cv is None:
-            raise HTTPException(404, "Versión no encontrada.")
-        mapa = _mapa_cv(cv, cipher)
+        version, adaptacion, mapa = _version_con_mapa(repo, cipher, version_id)
         lados.append(
             {
                 "version": version,
@@ -116,6 +129,64 @@ def listar_versiones(
         raise HTTPException(404, "Adaptación no encontrada.")
     versiones = sorted(repo.list(m.VersionCV, adaptacion_id=adaptacion_id), key=lambda v: v.numero)
     return {"versiones": [_resumen_version(v) for v in versiones], "puntaje": ESTADO_PUNTAJE}
+
+
+def _version_con_mapa(
+    repo: SQLRepository, cipher: Fernet, version_id: str, adaptacion_id: str | None = None
+) -> tuple[m.VersionCV, m.Adaptacion, dict[str, str]]:
+    version = repo.get(m.VersionCV, version_id)
+    if version is None or (adaptacion_id is not None and version.adaptacion_id != adaptacion_id):
+        raise HTTPException(404, "Versión no encontrada.")
+    adaptacion = repo.get(m.Adaptacion, version.adaptacion_id)
+    cv = repo.get(m.CV, adaptacion.cv_id) if adaptacion else None
+    if cv is None:
+        raise HTTPException(404, "Versión no encontrada.")
+    return version, adaptacion, _mapa_cv(cv, cipher)
+
+
+@router.get("/{adaptacion_id}/versiones/{version_id}")
+def consultar_version(
+    adaptacion_id: str,
+    version_id: str,
+    response: Response,
+    _: None = Depends(verify_read_rate_limit),
+    repo: SQLRepository = Depends(get_repo),
+    cipher: Fernet = Depends(get_cipher),
+    masker: MaskerPort = Depends(get_masker),
+) -> dict:
+    version, _, mapa = _version_con_mapa(repo, cipher, version_id, adaptacion_id)
+    response.headers["Cache-Control"] = "private, no-store"
+    return {**_resumen_version(version), "contenido": masker.restore(version.contenido, mapa)}
+
+
+@router.get("/{adaptacion_id}/versiones/{version_id}/archivo")
+def descargar_version(
+    adaptacion_id: str,
+    version_id: str,
+    formato: Formato = "pdf",
+    _: None = Depends(verify_read_rate_limit),
+    repo: SQLRepository = Depends(get_repo),
+    cipher: Fernet = Depends(get_cipher),
+    masker: MaskerPort = Depends(get_masker),
+) -> Response:
+    version, _, mapa = _version_con_mapa(repo, cipher, version_id, adaptacion_id)
+    plantilla = repo.get_template(version.plantilla_id) if version.plantilla_id else None
+    orden = list(plantilla.orden_secciones or []) if plantilla else []
+    texto = reordenar_secciones(version.contenido, orden)
+    try:
+        archivo = DocumentExporter().export(
+            masker.restore(texto, mapa), formato, plantilla=version.plantilla_clave, idioma=version.idioma
+        )
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from None
+    return Response(
+        content=archivo.contenido,
+        media_type=archivo.media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="cv-version-{version.numero}.{formato}"',
+            "Cache-Control": "private, no-store",
+        },
+    )
 
 
 def _diferencias(antes: str, despues: str) -> list[dict]:
