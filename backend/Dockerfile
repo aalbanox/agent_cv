@@ -16,4 +16,4 @@ RUN useradd --system --uid 10001 --create-home appuser
 USER appuser
 
 EXPOSE 8000
-CMD ["python", "main.py"]
+CMD ["sh", "-c", "python -m alembic upgrade head && exec python main.py"]

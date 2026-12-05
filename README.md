@@ -438,7 +438,7 @@ Crea un **Web Service** desde el repositorio:
 | Rama | `main` |
 | Root Directory | `backend` |
 | Runtime | Docker |
-| Docker Command | `sh -c "python -m alembic upgrade head && python main.py"` |
+| Docker Command | vacío; la imagen aplica las migraciones y arranca la API |
 
 Variables: `DATABASE_URL`, `CV_MASK_KEY`, `JWT_SECRET_KEY`, `GEMINI_API_KEY`,
 `GROQ_API_KEY`, `GEMINI_MODEL`, `GROQ_MODEL`. Render asigna `PORT`.
