@@ -6,6 +6,8 @@ function EstadoRequisito({ titulo, requisito, sinResultado }) {
       <strong>{titulo}</strong>
       <p>{requisito ? ESTADOS_REQUISITO[requisito.estado] || 'Indeterminado' : sinResultado}</p>
       {requisito?.evidencia && <p>Evidencia: {requisito.evidencia}</p>}
+      {requisito?.terminos_hallados?.length > 0 && <p>Tu CV menciona: {requisito.terminos_hallados.join(', ')}</p>}
+      {requisito?.terminos_sin_mencion?.length > 0 && <p>Sin mención: {requisito.terminos_sin_mencion.join(', ')}</p>}
       {requisito?.explicacion && <p>{requisito.explicacion}</p>}
     </div>
   );

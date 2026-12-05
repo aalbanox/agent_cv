@@ -38,6 +38,8 @@ class RequisitoEvaluado(BaseModel):
         description="Puntaje del requisito (0, 50, 100 o null si es indeterminado).",
     )
     evidencia_cv: str | None = None
+    terminos_hallados: list[str] = Field(default_factory=list)
+    terminos_sin_mencion: list[str] = Field(default_factory=list)
 
 
 class BrechaDetectada(BaseModel):

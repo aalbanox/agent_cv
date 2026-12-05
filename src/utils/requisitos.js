@@ -4,6 +4,7 @@ export const ESTADOS_REQUISITO = {
   por_debajo: 'Por debajo de lo solicitado',
   sin_evidencia: 'Sin evidencia',
   indeterminado: 'Indeterminado',
+  con_menciones: 'Mencionado en parte',
 };
 
 export function claveRequisito({ tipo, dimension, termino }) {

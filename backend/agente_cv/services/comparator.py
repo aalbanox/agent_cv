@@ -59,6 +59,12 @@ class RuleComparator:
     )
     _CATEGORIAS_NIVEL = re.compile(r"\b(?:nivel|seniority)(?:\b|_)")
 
+    _ESTUDIOS_SIN_CONCLUIR = re.compile(
+        r"\b(?:en curso|estudiando|cursando|currently studying|currently enrolled|"
+        r"in progress|ongoing|student|estudiantes?)\b|"
+        r"\b\d{1,2}\s*\.?\s*(?:º|°|er|ro|do|to|mo|vo|no)?\.?\s*(?:ciclo|semestre)\b"
+    )
+
     def compare(self, entrada: ComparacionInput) -> ResultadoComparacion:
         cv = entrada.cv
         oferta = entrada.oferta
@@ -71,10 +77,16 @@ class RuleComparator:
 
         for requisito in oferta.requisitos:
             dimension = self._clasificar_dimension(requisito.categoria, requisito.termino)
+            hallados: list[str] = []
+            sin_mencion: list[str] = []
             if dimension == "formacion":
+                # Los estudios sin concluir solo cuentan si la oferta los admite.
+                admite_estudiantes = self._ESTUDIOS_SIN_CONCLUIR.search(
+                    self._normalizar(requisito.termino)
+                )
                 puntaje, evidencia, pregunta = self._comparar_nivel(
                     requisito.termino,
-                    evidencias["formacion"],
+                    evidencias["experiencia" if admite_estudiantes else "formacion"],
                     self._NIVELES_FORMACION,
                     "formación",
                 )
@@ -88,6 +100,11 @@ class RuleComparator:
                 # Sin mención en el CV no se afirma incumplimiento (D2).
                 puntaje = 100 if evidencia is not None else None
                 pregunta = None
+                if evidencia is None:
+                    hallados, sin_mencion = self._menciones(
+                        requisito.termino, oferta.palabras_clave_ats, textos_cv
+                    )
+                    pregunta = self._preguntar_por(requisito.termino, hallados, sin_mencion)
 
             evaluado = RequisitoEvaluado(
                 tipo=requisito.tipo,
@@ -96,12 +113,15 @@ class RuleComparator:
                 cumple=None if puntaje is None else puntaje == 100,
                 puntaje=puntaje,
                 evidencia_cv=evidencia,
+                terminos_hallados=hallados,
+                terminos_sin_mencion=sin_mencion,
             )
             evaluados.append(evaluado)
 
             if pregunta:
                 preguntas.append(pregunta)
-            if not pregunta and puntaje != 100:
+            # Un nivel sin precisar solo se pregunta; el resto es además una brecha.
+            if puntaje != 100 and (dimension == "requisito" or not pregunta):
                 brechas.append(
                     BrechaDetectada(
                         requisito_faltante=requisito.termino,
@@ -360,13 +380,40 @@ class RuleComparator:
                 texto
                 for texto in evidencias
                 if texto.strip()
-                and not re.search(
-                    r"\b(?:en curso|estudiando|cursando|currently studying|"
-                    r"currently enrolled|in progress|ongoing|student)\b",
-                    cls._normalizar(texto),
-                )
+                and not cls._ESTUDIOS_SIN_CONCLUIR.search(cls._normalizar(texto))
             ],
         }
+
+    @classmethod
+    def _menciones(
+        cls, termino: str, claves: list[str], textos: list[str]
+    ) -> tuple[list[str], list[str]]:
+        """Separa las palabras clave de un requisito según aparezcan o no en el CV.
+
+        Orienta a la persona; no basta para dar el requisito por cumplido.
+        """
+        normalizado = cls._normalizar(termino)
+        hallados: list[str] = []
+        sin_mencion: list[str] = []
+        for clave in claves:
+            propia = cls._normalizar(clave)
+            if propia == normalizado or not cls._contiene_termino(propia, normalizado):
+                continue
+            destino = hallados if cls._buscar_evidencia(clave, textos) else sin_mencion
+            destino.append(clave)
+        return hallados, sin_mencion
+
+    @staticmethod
+    def _preguntar_por(
+        termino: str, hallados: list[str], sin_mencion: list[str]
+    ) -> str | None:
+        if hallados and not sin_mencion:
+            return None
+        asunto = ", ".join(sin_mencion) if sin_mencion else termino.rstrip(".")
+        return (
+            f"Tu CV no menciona «{asunto}». Si lo tienes, cuenta dónde lo aplicaste "
+            "(curso, proyecto o trabajo). Si no, deja la respuesta vacía."
+        )
 
     @classmethod
     def _sugerir_seccion(

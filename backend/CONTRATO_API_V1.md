@@ -460,6 +460,16 @@ transporte simulados, sin acceder a sitios reales.
 Un requisito sin mención en el CV queda indeterminado y no puntúa como cero; sigue
 apareciendo entre las brechas. El puntaje continúa oculto.
 
+## Requisitos mencionados en parte
+
+Cuando la frase completa de un requisito no aparece en el CV, el comparador busca
+sus palabras clave (`palabras_clave_ats` contenidas en el requisito). Cada
+requisito incluye `terminos_hallados` y `terminos_sin_mencion`, y la explicación
+añade el estado `con_menciones`. Esas menciones no dan el requisito por cumplido:
+`cumple` y el puntaje siguen nulos. Lo que falta se pregunta en `preguntas`. Los
+estudios sin concluir no acreditan título ni bachiller, salvo que la oferta admita
+estudiantes.
+
 ## Límites por minuto
 
 Las rutas con sesión cuentan por cuenta; sin token válido, por dirección. Se

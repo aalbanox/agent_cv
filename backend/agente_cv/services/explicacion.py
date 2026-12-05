@@ -13,13 +13,14 @@ TEXTOS = {
         "No se encontró una mención literal en el CV. No significa que no lo tengas."
     ),
     "indeterminado": "No hay datos suficientes para decidir.",
+    "con_menciones": "Tu CV menciona parte de lo pedido. No basta para darlo por cumplido.",
 }
 
 
 def estado_de(requisito: dict) -> str:
     puntaje = requisito.get("puntaje")
     if requisito.get("cumple") is None or puntaje is None:
-        return "indeterminado"
+        return "con_menciones" if requisito.get("terminos_hallados") else "indeterminado"
     if requisito["cumple"]:
         return "cumple"
     if not requisito.get("evidencia_cv"):
@@ -41,6 +42,8 @@ def explicar(requisitos: list[dict] | None) -> dict | None:
                 "estado": estado,
                 "evidencia": requisito.get("evidencia_cv"),
                 "explicacion": TEXTOS[estado],
+                "terminos_hallados": requisito.get("terminos_hallados", []),
+                "terminos_sin_mencion": requisito.get("terminos_sin_mencion", []),
             }
         )
     conteo = Counter(item["estado"] for item in detalle)

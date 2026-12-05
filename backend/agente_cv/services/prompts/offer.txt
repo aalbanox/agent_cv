@@ -5,6 +5,8 @@ Reglas:
 - No inventes requisitos, tecnologías, responsabilidades, puesto ni empresa.
 - Clasifica cada requisito como "obligatorio" o "deseable" según el lenguaje de la oferta.
 - Distingue las tecnologías de otras palabras clave ATS.
+- En palabras_clave_ats incluye por separado cada tecnología, herramienta o
+  competencia que nombren los requisitos, escrita tal como aparece.
 - Usa la categoría "formacion" para requisitos explícitos de estudios o títulos.
 - Usa la categoría "nivel_experiencia" para jerarquía profesional o años de experiencia explícitos.
 - No conviertas experiencia con una tecnología en un requisito de nivel o antigüedad.
