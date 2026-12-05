@@ -1,3 +1,4 @@
+
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import Login from "./pages/Login";
 import Registro from "./pages/Registro";
@@ -8,6 +9,9 @@ import InfoPage from "./pages/InfoPage";
 import Preparacion from "./pages/Preparacion";
 import Historial from "./pages/Historial";
 import MisDatos from "./pages/MisDatos";
+import Catalogo from "./pages/Catalogo";
+import Biblioteca from "./pages/Biblioteca";
+import Revision from "./pages/Revision";
 
 import RutaProtegida from "./components/RutaProtegida";
 
@@ -21,6 +25,7 @@ export default function App() {
         <Route path="/recuperar" element={<InfoPage topic="recuperar" />} />
         <Route path="/privacidad" element={<InfoPage topic="privacidad" />} />
         <Route path="/terminos" element={<InfoPage topic="terminos" />} />
+
         <Route
           path="/subir-cv"
           element={
@@ -29,6 +34,7 @@ export default function App() {
             </RutaProtegida>
           }
         />
+
         <Route
           path="/progreso"
           element={
@@ -37,6 +43,7 @@ export default function App() {
             </RutaProtegida>
           }
         />
+
         <Route
           path="/aprobar"
           element={
@@ -45,6 +52,7 @@ export default function App() {
             </RutaProtegida>
           }
         />
+
         <Route
           path="/preparacion"
           element={
@@ -55,6 +63,34 @@ export default function App() {
         />
         <Route path="/historial" element={<RutaProtegida><Historial /></RutaProtegida>} />
         <Route path="/mis-datos" element={<RutaProtegida><MisDatos /></RutaProtegida>} />
+
+        <Route
+          path="/admin/catalogo"
+          element={
+            <RutaProtegida>
+              <Catalogo />
+            </RutaProtegida>
+          }
+        />
+
+        <Route
+          path="/biblioteca"
+          element={
+            <RutaProtegida>
+              <Biblioteca />
+            </RutaProtegida>
+          }
+        />
+
+        <Route
+          path="/adaptaciones/:adaptacionId/revision"
+          element={
+            <RutaProtegida>
+              <Revision />
+            </RutaProtegida>
+          }
+        />
+
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

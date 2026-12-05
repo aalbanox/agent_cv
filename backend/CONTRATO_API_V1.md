@@ -390,3 +390,38 @@ Forma: `{"detail","error":{"codigo","mensaje","trace_id"}}`.
 - Falta repetir el recorrido integrado para el cierre del equipo y validar las
   migraciones y decisiones/exportación en PostgreSQL y en el entorno desplegado.
 - Los responsables revisan este contrato antes de modificar sus módulos: Diego Alejandro Cruz Arce (auth/API/decisiones), Rodrigo Adrián Nuñez Inga (parser/exportación/persistencia), Gonzalo Mario Centeno Alanocca (SSE/orquestación) y Albano Arévalo Gatty (consumo frontend). Victor Manuel Valencia Gomez mantiene el contrato y coordina las pruebas de integración.
+
+### Catálogo y plantillas (N1, N2, N4)
+
+Todas estas rutas requieren JWT. Las rutas `/admin/` exigen rol `administrador`.
+Los listados devuelven arrays JSON ordenados por nombre; sin resultados, `[]`.
+
+| Método y ruta | Entrada | Salida |
+| --- | --- | --- |
+| GET `/api/v1/carreras` | — | Carreras activas, `200` |
+| GET `/admin/carreras` | — | Todas, incluidas inactivas, `200` |
+| POST `/admin/carreras` | CarreraEntrada | CarreraSalida, `201` |
+| PUT `/admin/carreras/{id}` | CarreraEntrada | CarreraSalida, `200` |
+| DELETE `/admin/carreras/{id}` | — | Baja lógica, `204` |
+| GET `/api/v1/plantillas?carrera=` | Nombre de carrera opcional | Plantillas ATS, `200` |
+| GET `/admin/plantillas` | — | Todas las plantillas, `200` |
+| POST `/admin/plantillas` | PlantillaEntrada | PlantillaSalida, `201` |
+| PUT `/admin/plantillas/{id}` | PlantillaEntrada | PlantillaSalida, `200` |
+| DELETE `/admin/plantillas/{id}` | — | Eliminación, `204`; versiones conservan su contenido y estilo |
+
+`CarreraEntrada`: `{"nombre":"Informática","palabras_clave":["Python"],"competencias":["Pruebas"],"activa":true}`. Listas de hasta 50 términos, sin términos vacíos, duplicados ni saltos de línea; cada término hasta 120 caracteres. Nombre único, hasta 255 caracteres. La salida añade `id`. Al renombrar se actualizan las referencias por nombre del catálogo (plantillas y biblioteca). Baja lógica conserva los datos relacionados.
+
+`PlantillaEntrada`: `{"nombre":"ATS informática","carrera":"Informática","nivel":"practicante","clave_exportador":"clasica","orden_secciones":["educacion","experiencia","habilidades"]}`. La carrera debe estar activa. Estilo `clasica` o `compacta`; nivel `sin_especificar`, `practicante`, `junior`, `semi_senior`, `senior`. El orden admite los identificadores del parser: `perfil`, `experiencia`, `educacion`, `habilidades`, `proyectos`, `idiomas`, `certificaciones`, `logros`, `contacto`, sin repetición. La salida añade `id` y `compatible_ats` (verdadero). Para exportar se usa el `plantilla_id` ya admitido por la ruta de exportación.
+
+Errores: `401` sin autenticación, `403` sin rol, `404` ID inexistente, `409` carrera duplicada, `422` datos inválidos y `429` por límite de lecturas. No se devuelven puntajes. N4 reutiliza la guía existente: palabras clave y competencias del catálogo, y nombres de secciones frecuentes de ejemplos aprobados de esa carrera; ningún fragmento de los ejemplos se envía al modelo.
+
+### N3 — Biblioteca de ejemplos
+
+Rutas con JWT, sin llamadas a modelos ni uso del mapa reversible.
+
+- `POST /api/v1/biblioteca/previa`: `{cv_id, carrera, terminos: []}` (carrera activa por nombre; términos opcionales, máximo 50 de 200 caracteres). `200`: `{previa_id, texto_anonimizado, vence, aviso}`. Extrae el original cifrado del CV propio, retira cabecera y contacto y aplica reglas conservadoras de eliminación de líneas. Solo guarda texto anonimizado provisional, con caducidad de 15 minutos. No garantiza anonimato total; exige revisión humana. `404` si el recurso es ajeno o inexistente; `409` si el original protegido no se puede leer; `422` si no hay secciones con contenido apto o términos inválidos.
+- `POST /api/v1/biblioteca/ejemplos`: `{previa_id, acepto: true}`. `201`: `{ejemplo_id, carrera}`. Consume la previa propia, vigente y de un solo uso en la misma transacción de publicación. `404` si es ajena, vencida o consumida; `422` sin consentimiento explícito; `409` si la carrera está inactiva. El ejemplo no tiene relación con la cuenta ni ruta de retirada. Nunca se almacena el mapa reversible en la biblioteca.
+
+### N5 — Revisión del CV
+
+- `GET /api/v1/adaptaciones/{id}/revision`: JWT, `404` para adaptaciones ajenas. `200`: `{origen: "original" | "decidido", errores: [{codigo,mensaje,linea}], recomendaciones: [{codigo,mensaje,linea}], limitaciones}`. `linea` puede ser `null`. Revisa el texto enmascarado original mientras haya decisiones pendientes y el texto con cambios aprobados cuando la adaptación esté lista. `409` si los cambios aprobados son inconsistentes. Solo lectura, sin LLM ni diccionario: detecta espacios y puntuación básica, y recomienda secciones y estructura; no garantiza corrección ortográfica integral ni formato ATS.
