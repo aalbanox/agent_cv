@@ -98,7 +98,30 @@ def finalizar(
     ejecucion.adaptacion_id = adaptacion_id
     ejecucion.duracion_ms = max(0, int((time.monotonic() - inicio) * 1000))
     ejecucion.llamadas = recolector.llamadas_a_proveedor
-    for orden, evento in enumerate(recolector.eventos, 1):
+    _registrar_eventos(session, ejecucion, recolector, adaptacion_id, desde=1)
+    logger.info(
+        json.dumps(
+            {
+                "trace_id": ejecucion.trace_id,
+                "tipo": ejecucion.tipo,
+                "estado": estado,
+                "codigo": codigo_error,
+                "duracion_ms": ejecucion.duracion_ms,
+                "llamadas": ejecucion.llamadas,
+            }
+        )
+    )
+
+
+def _registrar_eventos(
+    session: Session,
+    ejecucion: m.Ejecucion,
+    recolector: RecolectorTraza,
+    adaptacion_id: str | None,
+    *,
+    desde: int,
+) -> None:
+    for orden, evento in enumerate(recolector.eventos, desde):
         metricas = {"orden": orden, "intento": evento.intento}
         if evento.tokens is not None:
             metricas["tokens"] = evento.tokens
@@ -116,18 +139,21 @@ def finalizar(
                 salida=metricas,
             )
         )
-    logger.info(
-        json.dumps(
-            {
-                "trace_id": ejecucion.trace_id,
-                "tipo": ejecucion.tipo,
-                "estado": estado,
-                "codigo": codigo_error,
-                "duracion_ms": ejecucion.duracion_ms,
-                "llamadas": ejecucion.llamadas,
-            }
-        )
+
+
+def sumar_a_la_traza(
+    session: Session, trace_id: str, recolector: RecolectorTraza, adaptacion_id: str
+) -> None:
+    """Añade llamadas a una ejecución ya contada: no consume otro cupo."""
+    ejecucion = session.scalar(select(m.Ejecucion).where(m.Ejecucion.trace_id == trace_id))
+    if ejecucion is None:
+        return
+    previos = session.scalar(
+        select(func.count()).select_from(m.RegistroEjecucion)
+        .where(m.RegistroEjecucion.ejecucion_id == ejecucion.id)
     )
+    ejecucion.llamadas += recolector.llamadas_a_proveedor
+    _registrar_eventos(session, ejecucion, recolector, adaptacion_id, desde=previos + 1)
 
 
 def clasificar_error(exc: Exception, mensaje_generico: str) -> tuple[str, str]:

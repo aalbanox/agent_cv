@@ -1,14 +1,15 @@
-"""Respuestas que la persona declara sobre requisitos, sin intervención de un modelo.
+"""Respuestas que la persona declara sobre requisitos, sobre lo que su CV no muestra.
 
 Una declaración no es evidencia del CV: se muestra como declarada y solo entra en
-el archivo descargado si la persona lo pide. El texto se guarda enmascarado.
+el archivo como una redacción aprobada. El texto se guarda enmascarado.
 """
+import re
+
 from agente_cv.db import models as m
 from agente_cv.ports.repository import RepositoryPort
 from agente_cv.services.comparator import RuleComparator
 
 _MAX_CADENA = 20
-_ENCABEZADOS = {"es": "INFORMACIÓN ADICIONAL", "en": "ADDITIONAL INFORMATION"}
 
 
 def declaradas(repo: RepositoryPort, adaptacion: m.Adaptacion) -> dict[str, str]:
@@ -50,20 +51,10 @@ def declaracion_de(requisito: dict, respuestas: dict[str, str]) -> str | None:
     )
 
 
-def anexo(repo: RepositoryPort, adaptacion: m.Adaptacion) -> str:
-    """Sección que se añade al CV cuando la persona pide incluir lo declarado."""
-    opciones = adaptacion.opciones or {}
-    comparacion = (adaptacion.resultado_json or {}).get("comparacion_inicial") or {}
-    if not opciones.get("declaraciones_en_cv"):
-        return ""
-    respuestas = declaradas(repo, adaptacion)
-    lineas = []
-    for requisito in comparacion.get("requisitos_evaluados") or []:
-        texto = declaracion_de(requisito, respuestas)
-        if texto:
-            asunto = ", ".join(requisito.get("terminos_sin_mencion") or []) or requisito["termino"]
-            lineas.append(f"- {asunto.rstrip('.')}: {' '.join(texto.split())}")
-    if not lineas:
-        return ""
-    encabezado = _ENCABEZADOS.get(opciones.get("idioma", "es"), _ENCABEZADOS["es"])
-    return "\n".join(["", "", encabezado, *lineas])
+def asunto_de(pregunta: str, requisitos: list[dict]) -> str:
+    """Tema de una pregunta: lo que falta del requisito, o lo citado entre comillas."""
+    for requisito in requisitos:
+        if declaracion_de(requisito, {pregunta: pregunta}):
+            return (", ".join(requisito.get("terminos_sin_mencion") or []) or requisito["termino"]).rstrip(".")
+    citas = re.findall(r"«([^»]+)»", pregunta)
+    return (citas[-1] if citas else pregunta).rstrip(".")

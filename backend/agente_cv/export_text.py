@@ -1,12 +1,22 @@
 """Transformaciones deterministas del texto enmascarado antes de exportar."""
 from agente_cv.adapters.parser import detect_sections
 
+# Cambios nacidos de una respuesta de la persona: no sustituyen texto, se añaden.
+FUENTE_DECLARADA = 'Declaración del postulante'
+SECCION_DECLARADA = 'Información adicional'
+_ENCABEZADOS = {'es': 'INFORMACIÓN ADICIONAL', 'en': 'ADDITIONAL INFORMATION'}
 
-def apply_approved(texto: str, cambios, *, rigor: str = 'moderado') -> str:
+
+def es_declarado(cambio) -> bool:
+    return cambio.fuente == FUENTE_DECLARADA
+
+
+def apply_approved(texto: str, cambios, *, rigor: str = 'moderado', idioma: str = 'es') -> str:
     if rigor not in {'moderado', 'estricto'}:
         raise ValueError('Rigor desconocido.')
     limit = 0 if rigor == 'estricto' else 1
     spans = []
+    anexos = []
     for c in cambios:
         if c.estado not in {'aprobado', 'rechazado', 'bloqueado'}:
             raise ValueError('Todavía hay cambios sin decidir (RN08).')
@@ -14,6 +24,9 @@ def apply_approved(texto: str, cambios, *, rigor: str = 'moderado') -> str:
             continue
         if c.nivel_fidelidad not in range(limit+1) or not c.fuente.strip():
             raise ValueError('El cambio aprobado no cumple las reglas de fidelidad.')
+        if es_declarado(c):
+            anexos.append(f'- {c.texto_propuesto}')
+            continue
         old = c.texto_original
         if not old or texto.count(old) != 1:
             raise ValueError('El fragmento original no existe o es ambiguo; revisar la propuesta.')
@@ -24,6 +37,9 @@ def apply_approved(texto: str, cambios, *, rigor: str = 'moderado') -> str:
         raise ValueError('Hay cambios aprobados que se superponen.')
     for start, end, new in reversed(spans):
         texto = texto[:start] + new + texto[end:]
+    if anexos:
+        encabezado = _ENCABEZADOS.get(idioma, _ENCABEZADOS['es'])
+        texto = '\n'.join([texto, '', encabezado, *sorted(anexos)])
     return texto
 
 

@@ -11,6 +11,7 @@ import AppTopbar from '../components/AppTopbar';
 import DetalleRequisitos from '../components/DetalleRequisitos';
 import PreguntasAdaptacion from '../components/PreguntasAdaptacion';
 import RequisitosActualizados from '../components/RequisitosActualizados';
+import { FUENTE_DECLARADA } from '../utils/requisitos';
 import './Aprobar.css';
 import './Postulante.css';
 
@@ -252,7 +253,9 @@ export default function Aprobar() {
 
                   <div className="aprobar-comparison">
                     <div className="aprobar-version">
-                      <span className="aprobar-version-label">Texto original</span>
+                      <span className="aprobar-version-label">
+                        {cambio.fuente === FUENTE_DECLARADA ? 'Tu respuesta' : 'Texto original'}
+                      </span>
                       <p className="aprobar-original">{cambio.original}</p>
                     </div>
                     <div className="aprobar-version aprobar-version--optimized">
@@ -305,7 +308,7 @@ export default function Aprobar() {
               <PreguntasAdaptacion
                 adaptacion={adaptacion}
                 bloqueado={pendingChangeIds.length > 0 || isAcceptingAll || isExporting}
-                onGuardado={(nueva) => {
+                onAdaptado={(nueva) => {
                   setAdaptacion(nueva);
                   setCambios(nueva.cambios);
                   setRevisionRequisitos(0);

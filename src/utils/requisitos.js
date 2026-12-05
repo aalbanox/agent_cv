@@ -1,3 +1,5 @@
+export const FUENTE_DECLARADA = 'Declaración del postulante';
+
 export const ESTADOS_REQUISITO = {
   cumple: 'Cumple',
   parcial: 'Parcial',

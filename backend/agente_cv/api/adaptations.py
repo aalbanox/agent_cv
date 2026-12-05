@@ -21,21 +21,26 @@ from agente_cv.adapters.exporter import DocumentExporter
 from agente_cv.adapters.parser import DocumentParser, InvalidCV, MAX_BYTES
 from agente_cv.adapters.repository import SQLRepository
 from agente_cv.api.master_cv_routes import datos_del_titular, get_cipher, get_masker, get_repo
-from agente_cv.api.routes import _sse_event, get_ahora, get_pipeline, verify_rate_limit, verify_read_rate_limit
+from agente_cv.api.errors import ErrorApi
+from agente_cv.api.routes import _sse_event, get_ahora, get_llm, get_pipeline, verify_rate_limit, verify_read_rate_limit
 from agente_cv.db import models as m
 from agente_cv.export_service import ExportService
+from agente_cv.export_text import FUENTE_DECLARADA, SECCION_DECLARADA, es_declarado
+from agente_cv.ports.llm import LLMPort
 from agente_cv.ports.masker import MaskerPort
 from agente_cv.schemas.analysis import CVAnalizado, OfertaAnalizada
 from agente_cv.schemas.options import EnfasisCV, NivelPuesto, OpcionesAdaptacion, TonoCV
 from agente_cv.schemas.rewriting import LongitudCV, RespuestaAclaratoria
 from agente_cv.services import ejecuciones, traza
 from agente_cv.services.aportes import AporteConDatosPersonales, preparar_aporte
-from agente_cv.services.declaraciones import declaracion_de, declaradas
+from agente_cv.services.declaraciones import asunto_de, declaracion_de, declaradas
 from agente_cv.services.explicacion import ESTADO_PUNTAJE, explicar
-from agente_cv.services.generacion import reservar_o_rechazar
+from agente_cv.services.generacion import ESTADOS_HTTP, reservar_o_rechazar
 from agente_cv.services.guia_carrera import construir_guia
 from agente_cv.services.master_cv import MasterCVService
+from agente_cv.services.orchestrator import OrchestratorService
 from agente_cv.services.pipeline import AdaptationPipelineService, ResultadoPipelineAdaptacion
+from agente_cv.services.redaccion import Respuesta, redactar
 from agente_cv.services.versions import comparacion_final, sincronizar_version, todos_decididos
 
 logger = logging.getLogger(__name__)
@@ -73,7 +78,11 @@ class Declaracion(BaseModel):
 
 class SolicitudDeclaraciones(BaseModel):
     respuestas: list[Declaracion] = Field(..., max_length=100)
-    incluir_en_cv: bool = False
+
+
+# Redacciones de respuestas incluidas en el cupo de la propia adaptación.
+MAX_REDACCIONES = 3
+MAX_RESPUESTAS_POR_REDACCION = 20
 
 
 def _restaurar_valores(value: Any, masker: MaskerPort, mapa: dict[str, str]) -> Any:
@@ -302,7 +311,9 @@ def _adaptation_response(
         "resultado": result,
         "explicacion": _restaurar_valores(explanation, masker, mapa),
         "preguntas": _restaurar_valores(questions, masker, mapa),
-        "declaraciones_en_cv": bool((adaptation.opciones or {}).get("declaraciones_en_cv")),
+        "redacciones_disponibles": max(
+            0, MAX_REDACCIONES - (adaptation.opciones or {}).get("redacciones", 0)
+        ),
         "puntaje": ESTADO_PUNTAJE,
     }
 
@@ -593,24 +604,99 @@ async def responder_preguntas(
     )
 
 
-@router.put("/{adaptacion_id}/declaraciones")
-def guardar_declaraciones(
+@router.post("/{adaptacion_id}/redactar")
+async def redactar_respuestas(
     adaptacion_id: str,
     request: SolicitudDeclaraciones,
-    _: None = Depends(verify_read_rate_limit),
+    _: None = Depends(verify_rate_limit),
     repo: SQLRepository = Depends(get_repo),
     cipher: Fernet = Depends(get_cipher),
     masker: MaskerPort = Depends(get_masker),
+    llm: LLMPort = Depends(get_llm),
 ) -> dict:
-    """Guarda lo que la persona declara. No llama a un modelo ni gasta cupo."""
+    """Guarda las respuestas y las propone como cambios de esta misma adaptación."""
     adaptation = repo.get(m.Adaptacion, adaptacion_id)
-    if adaptation is None:
+    if adaptation is None or adaptation.resultado_json is None:
         raise HTTPException(404, "Adaptación no encontrada.")
     cv = repo.get(m.CV, adaptation.cv_id)
     if cv is None:
         raise HTTPException(404, "Adaptación no encontrada.")
-    questions = {q.id: q for q in repo.list(m.Pregunta, adaptacion_id=adaptacion_id)}
     mapa = _mapa_cv(cv, cipher)
+    try:
+        pendientes = _guardar_respuestas(repo, adaptation, request, mapa, masker)
+        usadas = (adaptation.opciones or {}).get("redacciones", 0)
+        if pendientes:
+            if len(pendientes) > MAX_RESPUESTAS_POR_REDACCION:
+                raise ErrorApi(422, "DEMASIADAS_RESPUESTAS", "Redacta como máximo 20 respuestas a la vez.")
+            if usadas >= MAX_REDACCIONES:
+                raise ErrorApi(
+                    429, "LIMITE_REDACCIONES",
+                    f"Esta adaptación ya usó sus {MAX_REDACCIONES} redacciones. Crea una adaptación nueva.",
+                )
+            # El intento se cuenta antes de llamar: cortar la conexión no lo devuelve.
+            adaptation.opciones = {**(adaptation.opciones or {}), "redacciones": usadas + 1}
+        _actualizar_estado(repo, adaptation)
+        repo.session.commit()
+    except SQLAlchemyError as exc:
+        logger.error("No se pudieron guardar las respuestas: %s", type(exc).__name__)
+        repo.session.rollback()
+        raise HTTPException(503, "No se pudieron guardar las respuestas.") from None
+    if not pendientes:
+        return _adaptation_response(repo, adaptation, cipher, masker)
+
+    resultado = adaptation.resultado_json
+    opciones = adaptation.opciones or {}
+    trace_id = adaptation.trace_id
+    recolector = traza.RecolectorTraza()
+
+    def registrar() -> None:
+        ejecuciones.sumar_a_la_traza(repo.session, trace_id, recolector, adaptacion_id)
+
+    try:
+        with traza.recolectar(recolector):
+            propuestas = await redactar(
+                llm,
+                OrchestratorService().iniciar(),
+                pendientes,
+                cv=CVAnalizado.model_validate(resultado.get("cv") or {}),
+                palabras_clave=(resultado.get("oferta") or {}).get("palabras_clave_ats") or [],
+                idioma=opciones.get("idioma", "es"),
+                rigor=opciones.get("rigor", "moderado"),
+            )
+        _proponer(repo, adaptation, propuestas)
+        registrar()
+        repo.session.commit()
+    except asyncio.CancelledError:
+        repo.session.rollback()
+        registrar()
+        repo.session.commit()
+        raise
+    except Exception as exc:
+        codigo, mensaje = ejecuciones.clasificar_error(exc, "No se pudieron redactar las respuestas.")
+        logger.error("Redacción fallida %s (%s): %s", trace_id, codigo, type(exc).__name__)
+        try:
+            repo.session.rollback()
+            registrar()
+            repo.session.commit()
+        except SQLAlchemyError as registro:
+            repo.session.rollback()
+            logger.error("No se pudo registrar el fallo %s: %s", trace_id, type(registro).__name__)
+        raise ErrorApi(
+            ESTADOS_HTTP.get(codigo, 500), codigo,
+            f"{mensaje} Tus respuestas quedaron guardadas.", trace_id=trace_id,
+        ) from None
+    return _adaptation_response(repo, adaptation, cipher, masker)
+
+
+def _guardar_respuestas(
+    repo: SQLRepository,
+    adaptation: m.Adaptacion,
+    request: SolicitudDeclaraciones,
+    mapa: dict[str, str],
+    masker: MaskerPort,
+) -> list[Respuesta]:
+    """Guarda lo escrito, retira redacciones obsoletas y devuelve lo que falta redactar."""
+    questions = {q.id: q for q in repo.list(m.Pregunta, adaptacion_id=adaptation.id)}
     textos: list[tuple[m.Pregunta, str]] = []
     for item in request.respuestas:
         question = questions.get(item.pregunta_id)
@@ -621,22 +707,69 @@ def guardar_declaraciones(
         except AporteConDatosPersonales:
             raise HTTPException(422, "Quita los datos de contacto o identificación de la respuesta.") from None
         textos.append((question, text))
-    try:
-        for question, text in textos:
-            question.respuesta = text
-        adaptation.opciones = {**(adaptation.opciones or {}), "declaraciones_en_cv": request.incluir_en_cv}
-        repo.session.flush()
-        if adaptation.estado == "lista":
-            sincronizar_version(repo, adaptation)
-        repo.session.commit()
-    except ValueError as exc:
-        repo.session.rollback()
-        raise HTTPException(409, str(exc)) from None
-    except SQLAlchemyError as exc:
-        logger.error("No se pudieron guardar las respuestas: %s", type(exc).__name__)
-        repo.session.rollback()
-        raise HTTPException(503, "No se pudieron guardar las respuestas.") from None
-    return _adaptation_response(repo, adaptation, cipher, masker)
+    for question, text in textos:
+        question.respuesta = text
+    repo.session.flush()
+
+    comparison = (adaptation.resultado_json or {}).get("comparacion_inicial") or {}
+    requisitos = comparison.get("requisitos_evaluados") or []
+    vigentes: dict[str, Respuesta] = {}
+    for pregunta, texto in declaradas(repo, adaptation).items():
+        asunto = asunto_de(pregunta, requisitos)
+        vigentes[_motivo(asunto)] = Respuesta(pregunta, asunto, texto)
+
+    retirados = set()
+    for cambio in repo.list(m.Cambio, adaptacion_id=adaptation.id):
+        if not es_declarado(cambio):
+            continue
+        respuesta = vigentes.get(cambio.motivo)
+        sigue = respuesta is not None and respuesta.texto == cambio.texto_original
+        if sigue and cambio.estado in {"propuesto", "aprobado"}:
+            del vigentes[cambio.motivo]
+        else:
+            retirados.add(cambio.id)
+            repo.session.delete(cambio)
+    if retirados:
+        resultado = adaptation.resultado_json
+        adaptation.resultado_json = {
+            **resultado,
+            "cambios": [c for c in resultado.get("cambios", []) if c.get("id") not in retirados],
+        }
+    repo.session.flush()
+    return list(vigentes.values())
+
+
+def _motivo(asunto: str) -> str:
+    return f"Redacción de tu respuesta sobre «{asunto}»."
+
+
+def _proponer(repo: SQLRepository, adaptation: m.Adaptacion, propuestas) -> None:
+    nuevos = []
+    for propuesta in propuestas:
+        datos = {
+            "seccion": SECCION_DECLARADA,
+            "texto_original": propuesta.respuesta.texto,
+            "texto_propuesto": propuesta.texto,
+            "fuente": FUENTE_DECLARADA,
+            "motivo": _motivo(propuesta.respuesta.asunto),
+            "nivel_fidelidad": propuesta.nivel,
+            "reintentos": 0,
+            "estado": "propuesto" if propuesta.aprobable else "bloqueado",
+            "razon_verificacion": propuesta.razon,
+        }
+        cambio = repo.add(m.Cambio(adaptacion_id=adaptation.id, **datos))
+        nuevos.append({**datos, "id": cambio.id})
+    resultado = adaptation.resultado_json
+    adaptation.resultado_json = {**resultado, "cambios": [*resultado.get("cambios", []), *nuevos]}
+    repo.session.flush()
+    _actualizar_estado(repo, adaptation)
+
+
+def _actualizar_estado(repo: SQLRepository, adaptation: m.Adaptacion) -> None:
+    decidida = todos_decididos(repo.list(m.Cambio, adaptacion_id=adaptation.id))
+    adaptation.estado = "lista" if decidida else "pendiente"
+    if decidida:
+        sincronizar_version(repo, adaptation)
 
 
 @router.get("/{adaptacion_id}")

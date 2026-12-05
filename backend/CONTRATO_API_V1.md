@@ -472,15 +472,19 @@ estudiantes.
 
 ## Respuestas declaradas
 
-`PUT /api/v1/adaptaciones/{id}/declaraciones` guarda respuestas sin llamar a un
-modelo ni gastar cupo. Cuerpo: `{"respuestas": [{"pregunta_id", "texto"}],
-"incluir_en_cv": false}`; un texto vacío retira la respuesta. Devuelve la
-adaptación completa, con `declaraciones_en_cv`. Los datos ya conocidos del CV se
-enmascaran y los datos personales nuevos reciben `422`. Cada requisito de la
-explicación lleva `declaracion`; en la evaluación final, un requisito sin decidir
-y respondido pasa a `declarado`, que no equivale a `cumple`. Con `incluir_en_cv`,
-la exportación añade las respuestas tal como se escribieron en la sección
-«Información adicional». Una adaptación rehecha hereda las respuestas anteriores.
+`POST /api/v1/adaptaciones/{id}/redactar` guarda las respuestas
+(`{"respuestas": [{"pregunta_id", "texto"}]}`; un texto vacío retira la
+respuesta) y las redacta con el modelo como cambios de la misma adaptación, con
+`fuente` «Declaración del postulante». Cada línea pasa por el verificador: si
+añade algo no escrito queda `bloqueado`. La adaptación vuelve a `pendiente` hasta
+decidirlas; al aprobarlas, la exportación las añade en «Información adicional».
+No consume cupo diario: sus llamadas se suman a la traza de la adaptación, con un
+tope de 3 redacciones por adaptación (`429 LIMITE_REDACCIONES`,
+`redacciones_disponibles` en la respuesta) y hasta 20 respuestas por vez. Una
+respuesta ya redactada y sin cambios no se vuelve a enviar. Los datos conocidos
+del CV se enmascaran y los datos personales nuevos reciben `422`. Un requisito
+respondido y sin decidir figura como `declarado`, que no equivale a `cumple`. Una
+adaptación rehecha hereda las respuestas anteriores.
 
 ## Límites por minuto
 

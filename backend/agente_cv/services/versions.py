@@ -2,12 +2,11 @@
 from collections.abc import Sequence
 
 from agente_cv.db import models as m
-from agente_cv.export_text import apply_approved
+from agente_cv.export_text import apply_approved, es_declarado
 from agente_cv.ports.repository import RepositoryPort
 from agente_cv.schemas.analysis import CVAnalizado, OfertaAnalizada, SeccionCV
 from agente_cv.schemas.comparison import ComparacionInput, ResultadoComparacion
 from agente_cv.services.comparator import RuleComparator
-from agente_cv.services.declaraciones import anexo
 
 ESTADOS_FINALES = {"aprobado", "rechazado", "bloqueado"}
 
@@ -18,7 +17,8 @@ def todos_decididos(cambios: Sequence) -> bool:
 
 def cv_con_cambios(cv: CVAnalizado, cambios: Sequence) -> CVAnalizado:
     """Aplica los cambios aprobados al análisis, sin tocar las evidencias de nivel."""
-    aprobados = [c for c in cambios if c.estado == "aprobado"]
+    # Lo declarado no cuenta como evidencia del CV: se informa aparte.
+    aprobados = [c for c in cambios if c.estado == "aprobado" and not es_declarado(c)]
 
     def aplicar(texto: str) -> str:
         for cambio in aprobados:
@@ -72,8 +72,11 @@ def sincronizar_version(
         raise LookupError("Recurso no encontrado.")
     opciones = adaptacion.opciones or {}
     contenido = apply_approved(
-        cv.texto_enmascarado, cambios, rigor=opciones.get("rigor", "moderado")
-    ) + anexo(repo, adaptacion)
+        cv.texto_enmascarado,
+        cambios,
+        rigor=opciones.get("rigor", "moderado"),
+        idioma=opciones.get("idioma", "es"),
+    )
     versiones = sorted(
         repo.list(m.VersionCV, adaptacion_id=adaptacion.id), key=lambda v: v.numero
     )

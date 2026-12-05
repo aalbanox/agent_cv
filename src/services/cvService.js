@@ -63,7 +63,7 @@ export const normalizarAdaptacion = (raw) => {
     explicacion: raw.explicacion ?? null,
     preguntas: Array.isArray(raw.preguntas) ? raw.preguntas : [],
     rigor: raw.opciones?.rigor ?? 'moderado',
-    declaracionesEnCv: Boolean(raw.declaraciones_en_cv),
+    redaccionesDisponibles: raw.redacciones_disponibles ?? 0,
   };
 };
 
@@ -206,13 +206,13 @@ export const decidirCambio = async (adaptacionId, cambioId, estado) => {
   );
 };
 
-export const guardarDeclaraciones = async (adaptacionId, respuestas, incluirEnCv) => {
+export const redactarRespuestas = async (adaptacionId, respuestas) => {
   const response = await apiRequest(
-    `/api/v1/adaptaciones/${encodeURIComponent(adaptacionId)}/declaraciones`,
+    `/api/v1/adaptaciones/${encodeURIComponent(adaptacionId)}/redactar`,
     {
-      method: 'PUT',
+      method: 'POST',
       headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ respuestas, incluir_en_cv: incluirEnCv }),
+      body: JSON.stringify({ respuestas }),
     },
   );
   return normalizarAdaptacion(
