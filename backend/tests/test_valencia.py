@@ -2,6 +2,8 @@ import sys
 import unittest
 from pathlib import Path
 
+from google.genai import types as gemini_types
+
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
@@ -50,6 +52,16 @@ class FakeLLM(LLMPort):
 
 
 class TestContratosT02(unittest.TestCase):
+    def test_esquema_de_fidelidad_usa_rango_compatible_con_gemini(self):
+        esquema = EvaluacionFidelidadLLM.model_json_schema()
+        nivel = esquema["properties"]["nivel_fidelidad"]
+
+        self.assertEqual(nivel["type"], "integer")
+        self.assertEqual(nivel["minimum"], 0)
+        self.assertEqual(nivel["maximum"], 3)
+        self.assertNotIn("enum", nivel)
+        gemini_types.Schema.model_validate(esquema)
+
     def test_puertos_y_esquemas_validan_reglas(self):
         masked = MaskedText(texto_enmascarado="[NOMBRE]", mapa={"[NOMBRE]": "Ana"})
         self.assertEqual(masked.texto_enmascarado, "[NOMBRE]")
@@ -119,6 +131,7 @@ class TestAnalizadoresT07(unittest.TestCase):
         self.assertEqual(resultado.palabras_clave_ats, ["Python", "REST API"])
         self.assertEqual(resultado.responsabilidades_clave, ["Diseñar APIs", "Escribir pruebas"])
 
+
     def test_cv_analyzer_conserva_marcadores_y_estructura(self):
         llm = FakeLLM(
             [
@@ -148,6 +161,57 @@ class TestAnalizadoresT07(unittest.TestCase):
         self.assertEqual(resultado.habilidades_detectadas, ["Python", "SQL"])
         self.assertIn("experiencia", [s.nombre for s in resultado.secciones])
         self.assertIn('["experiencia"]', llm.calls[0]["prompt"])
+
+        seccion = next(
+        s for s in resultado.secciones
+        if s.nombre == "experiencia"
+    )
+
+        self.assertEqual(
+        seccion.contenido,
+        "Desarrollé APIs con Python para inventario."
+    )
+
+        self.assertIn(
+        seccion.contenido,
+        "[NOMBRE]\nExperiencia\nDesarrollé APIs con Python para inventario."
+    )
+
+
+    def test_cv_analyzer_no_acepta_contenido_reformulado(self):
+        texto_cv = (
+            "[NOMBRE]\n"
+            "Experiencia\n"
+            "Trabajo con Python."
+        )
+
+        llm = FakeLLM([
+            {
+                "perfil_resumido": "Ingeniero Python",
+                "secciones": [
+                    {
+                        "nombre": "experiencia",
+                        "titulo_original": "Experiencia",
+                        "contenido": "Construyo servicios backend con Python.",
+                        "elementos": [
+                            "Construyo servicios backend con Python."
+                        ],
+                    }
+                ],
+                "habilidades_detectadas": ["Python"],
+                "experiencias_clave": [],
+                "idiomas_detectados": [],
+                "evidencias_verificables": [],
+            }
+        ])
+
+        resultado = CVAnalyzer(llm).analyze(
+            texto_cv,
+            secciones_detectadas=("experiencia",),
+        )
+
+        for seccion in resultado.secciones:
+            self.assertIn(seccion.contenido, texto_cv)
 
 
 class TestReescritorT12(unittest.TestCase):

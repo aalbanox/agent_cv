@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "generado_en_utc": "2026-12-02T02:45:52.724537+00:00",
+  "repeticiones_por_caso": 1,
+  "datos": "Casos sintéticos. El informe no guarda textos de CV ni respuestas del LLM.",
+  "puntaje_ats": null,
+  "puntaje_pendiente": "T11: el comparador aún no está implementado.",
+  "casos": [
+    {
+      "caso": "qa-manual",
+      "rigor": "moderado",
+      "ejecuciones": [
+        {
+          "repeticion": 1,
+          "estado": "completado",
+          "duracion_segundos": 6.699,
+          "cambios_propuestos": 1,
+          "cambios_bloqueados": 0,
+          "reintentos": 0,
+          "niveles_fidelidad": {
+            "0": 1,
+            "1": 0,
+            "2": 0,
+            "3": 0
+          }
+        }
+      ]
+    },
+    {
+      "caso": "api-python-estricto",
+      "rigor": "estricto",
+      "ejecuciones": [
+        {
+          "repeticion": 1,
+          "estado": "completado",
+          "duracion_segundos": 10.519,
+          "cambios_propuestos": 3,
+          "cambios_bloqueados": 0,
+          "reintentos": 2,
+          "niveles_fidelidad": {
+            "0": 3,
+            "1": 0,
+            "2": 0,
+            "3": 0
+          }
+        }
+      ]
+    }
+  ]
+}

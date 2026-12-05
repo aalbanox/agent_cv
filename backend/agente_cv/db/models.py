@@ -19,6 +19,7 @@ class FechaMixin:
 
 class Usuario(IdMixin, Base):
     __tablename__ = 'usuarios'
+    nombre: Mapped[str] = mapped_column(String(255), default='', server_default='')
     correo: Mapped[str] = mapped_column(String(320), unique=True)
     hash_contrasena: Mapped[str] = mapped_column(String(512))
     rol: Mapped[str] = mapped_column(String(20), default='postulante')
@@ -42,6 +43,7 @@ class CV(IdMixin, OwnerMixin, FechaMixin, Base):
     nombre_archivo: Mapped[str] = mapped_column(String(255))
     archivo: Mapped[bytes] = mapped_column(LargeBinary)
     texto_enmascarado: Mapped[str] = mapped_column(Text)
+    mapa_enmascarado_cifrado: Mapped[bytes | None] = mapped_column(LargeBinary)
     secciones_detectadas: Mapped[list] = mapped_column(JSON, default=list)
     __table_args__ = (UniqueConstraint('id','usuario_id', name='uq_cv_propietario'),)
 

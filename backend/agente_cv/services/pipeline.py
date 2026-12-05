@@ -98,6 +98,7 @@ class AdaptationPipelineService:
 
         return self._restore_result(resultado, enmascarado.mapa)
 
+
     async def run(
         self,
         *,
@@ -108,30 +109,68 @@ class AdaptationPipelineService:
         on_progress: ProgressCallback | None = None,
     ) -> ResultadoPipelineAdaptacion:
         enmascarado = self.masker.mask(cv_texto)
-        cv_enmascarado = enmascarado.texto_enmascarado
+
+        return await self.run_masked(
+            cv_texto_enmascarado=enmascarado.texto_enmascarado,
+            mapa=enmascarado.mapa,
+            oferta_texto=oferta_texto,
+            rigor=rigor,
+            idioma=idioma,
+            on_progress=on_progress,
+        )
+
+    async def run_masked(
+        self,
+        *,
+        cv_texto_enmascarado: str,
+        mapa: dict[str, str],
+        oferta_texto: str,
+        rigor: ModoRigor = "moderado",
+        idioma: IdiomaDocumento = "es",
+        on_progress: ProgressCallback | None = None,
+    ) -> ResultadoPipelineAdaptacion:
+        """Procesa un CV previamente enmascarado y restaura con su mapa original."""
+
+        if not isinstance(cv_texto_enmascarado, str) or not cv_texto_enmascarado.strip():
+            raise ValueError("El CV enmascarado no puede estar vacío.")
+
+        if not isinstance(mapa, dict):
+            raise ValueError("El mapa de enmascaramiento no es válido.")
+
         if on_progress:
             await on_progress("analizando", "Analizando oferta laboral y estructura del CV...")
 
         oferta_task = asyncio.to_thread(
-            self.offer_analyzer.analyze, OfertaInput(texto=oferta_texto)
+            self.offer_analyzer.analyze,
+            OfertaInput(texto=oferta_texto),
         )
         cv_task = asyncio.to_thread(
-            self.cv_analyzer.analyze,CVAnalisisInput(texto_enmascarado=cv_enmascarado)
+            self.cv_analyzer.analyze,
+            CVAnalisisInput(texto_enmascarado=cv_texto_enmascarado),
         )
-        oferta_analizada, cv_analizado = await asyncio.gather(oferta_task, cv_task)
+
+        oferta_analizada, cv_analizado = await asyncio.gather(
+            oferta_task,
+            cv_task,
+        )
+
         comparacion_inicial = self.comparator.compare(
             ComparacionInput(
                 cv=cv_analizado,
                 oferta=oferta_analizada,
             )
         )
+
         if on_progress:
-            await on_progress("reescribiendo", "Generando propuestas por sección con trazabilidad...")
+            await on_progress(
+                "reescribiendo",
+                "Generando propuestas por sección con trazabilidad...",
+            )
 
         reescritura = await asyncio.to_thread(
             self.rewriter.rewrite,
             ReescrituraInput(
-                texto_enmascarado=cv_enmascarado,
+                texto_enmascarado=cv_texto_enmascarado,
                 cv_analizado=cv_analizado,
                 oferta_analizada=oferta_analizada,
                 idioma=idioma,
@@ -140,17 +179,21 @@ class AdaptationPipelineService:
         )
 
         if on_progress:
-            await on_progress("verificando", "Verificando fidelidad de cada cambio propuesto...")
+            await on_progress(
+                "verificando",
+                "Verificando fidelidad de cada cambio propuesto...",
+            )
 
         verificacion = await asyncio.to_thread(
             self.verifier.verify_all,
             VerificacionInput(
-                texto_enmascarado=cv_enmascarado,
+                texto_enmascarado=cv_texto_enmascarado,
                 cv_analizado=cv_analizado,
                 cambios=reescritura.cambios,
                 rigor=rigor,
             ),
         )
+
         resultado = _build_result(
             oferta_analizada,
             cv_analizado,
@@ -159,7 +202,8 @@ class AdaptationPipelineService:
             comparacion_inicial,
         )
 
-        return self._restore_result(resultado, enmascarado.mapa)
+        return self._restore_result(resultado, mapa)
+
     def _finish_pipeline(
         self,
         *,

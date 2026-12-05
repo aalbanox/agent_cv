@@ -11,7 +11,7 @@ from agente_cv.db.dependencies import get_db
 from agente_cv.db.models import Usuario
 
 oauth2_scheme = OAuth2PasswordBearer(
-    tokenUrl="/api/auth/login"
+    tokenUrl="/api/v1/auth/token"
 )
 
 

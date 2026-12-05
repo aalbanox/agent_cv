@@ -1,4 +1,4 @@
-from datetime import datetime
+﻿from datetime import datetime
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -16,7 +16,9 @@ class InvitationCreateRequest(BaseModel):
         codigo = value.strip()
 
         if not codigo:
-            raise ValueError("El código de invitación no puede estar vacío.")
+            raise ValueError(
+                "El código de invitación no puede estar vacío."
+            )
 
         return codigo
 
@@ -24,7 +26,9 @@ class InvitationCreateRequest(BaseModel):
     @classmethod
     def validar_vencimiento(cls, value: datetime) -> datetime:
         if value.tzinfo is None:
-            raise ValueError("El vencimiento debe incluir zona horaria.")
+            raise ValueError(
+                "El vencimiento debe incluir zona horaria."
+            )
 
         return value
 

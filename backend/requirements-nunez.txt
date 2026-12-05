@@ -4,3 +4,6 @@ psycopg[binary]>=3.2,<4
 pypdf>=5.9,<7
 python-docx>=1.1,<2
 reportlab>=4.4,<5
+
+cryptography>=44,<49
+python-multipart>=0.0.20,<1

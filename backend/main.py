@@ -7,8 +7,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from agente_cv.api.routes import router
+from agente_cv.api.master_cv_routes import router as master_cv_router
 from agente_cv.api.auth import router as auth_router
-from agente_cv.api.cvs import router as cvs_router
 from agente_cv.api.invitations import router as invitations_router
 
 def _parse_allowed_origins() -> list[str]:
@@ -26,12 +26,12 @@ app.add_middleware(
     allow_origins=allowed_origins,
     allow_credentials="*" not in allowed_origins,
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_headers=["Authorization", "Content-Type", "X-API-Access-Token"],
 )
 
 app.include_router(router)
+app.include_router(master_cv_router)
 app.include_router(auth_router)
-app.include_router(cvs_router)
 app.include_router(invitations_router)
 
 if __name__ == "__main__":

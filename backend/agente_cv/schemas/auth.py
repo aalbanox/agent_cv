@@ -1,16 +1,23 @@
 
-from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
 
 class RegisterRequest(BaseModel):
-    """Datos necesarios para registrar un usuario."""
+    nombre: str = Field(..., min_length=1, max_length=255)
 
     correo: str = Field(..., min_length=5, max_length=320)
     contrasena: str = Field(..., min_length=8, max_length=128)
     codigo_invitacion: str = Field(..., min_length=1, max_length=128)
+
+    @field_validator("nombre")
+    @classmethod
+    def normalizar_nombre(cls, value: str) -> str:
+        nombre = value.strip()
+        if not nombre:
+            raise ValueError("El nombre es obligatorio.")
+        return nombre
 
     @field_validator("correo")
     @classmethod
@@ -40,17 +47,14 @@ class LoginRequest(BaseModel):
         return correo
 
 
-class TokenResponse(BaseModel):
-    """Respuesta de autenticación."""
-
-    access_token: str
-    token_type: Literal["bearer"] = "bearer"
-
-
 class UserResponse(BaseModel):
-    """Información pública del usuario autenticado."""
-
     id: str
-    correo: str
-    rol: Literal["postulante", "admin"]
-    fecha_creacion: datetime
+    nombre: str
+    email: str
+    rol: Literal["postulante", "administrador"]
+
+
+class AuthResponse(BaseModel):
+    token: str
+    token_type: Literal["bearer"] = "bearer"
+    usuario: UserResponse

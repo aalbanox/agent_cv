@@ -17,18 +17,48 @@ class RuleComparator:
     PESO_DESEABLES = 25
     PESO_NIVEL_FORMACION = 15
 
+    EQUIVALENCIAS = {
+        "bases de datos sql": ("sql",),
+        "control de versiones con git": ("git",),
+        "formacion en ingenieria informatica o carreras afines": (
+            "ingenieria informatica",
+        ),
+        "formacion en ingenieria informatica": (
+            "ingenieria informatica",
+        ),
+        "trabajo en equipo": (
+            "trabajar en equipo",
+            "trabajo en equipo",
+        ),
+    }
+
     def compare(self, entrada: ComparacionInput) -> ResultadoComparacion:
         cv = entrada.cv
         oferta = entrada.oferta
 
         textos_cv = self._obtener_textos_cv(cv)
-        textos_normalizados = [self._normalizar(t) for t in textos_cv]
+        textos_normalizados = [
+            self._normalizar(texto) for texto in textos_cv
+        ]
+
+        requisitos_formacion = [
+            r for r in oferta.requisitos
+            if self._es_requisito_formacion(r)
+        ]
+
+        requisitos_generales = [
+            r for r in oferta.requisitos
+            if not self._es_requisito_formacion(r)
+        ]
 
         obligatorios = [
-            r for r in oferta.requisitos if r.tipo == "obligatorio"
+            r for r in requisitos_generales
+            if r.tipo == "obligatorio"
         ]
+
         deseables = [
-            r for r in oferta.requisitos if r.tipo == "deseable"
+            r for r in requisitos_generales
+            if r.tipo == "deseable"
         ]
 
         evaluados = []
@@ -36,10 +66,10 @@ class RuleComparator:
 
         cumplidos_obligatorios = 0
         cumplidos_deseables = 0
+        cumplidos_formacion = 0
 
         for requisito in oferta.requisitos:
             termino = requisito.termino
-            termino_normalizado = self._normalizar(termino)
 
             evidencia = next(
                 (
@@ -47,7 +77,9 @@ class RuleComparator:
                     for texto, normalizado in zip(
                         textos_cv, textos_normalizados
                     )
-                    if termino_normalizado in normalizado
+                    if self._coincide_requisito(
+                        termino, normalizado
+                    )
                 ),
                 None,
             )
@@ -63,11 +95,13 @@ class RuleComparator:
                 )
             )
 
-            if cumple and requisito.tipo == "obligatorio":
+            if cumple and self._es_requisito_formacion(requisito):
+                cumplidos_formacion += 1
+            elif cumple and requisito.tipo == "obligatorio":
                 cumplidos_obligatorios += 1
             elif cumple and requisito.tipo == "deseable":
                 cumplidos_deseables += 1
-            elif not cumple:
+            else:
                 brechas.append(
                     BrechaDetectada(
                         requisito_faltante=termino,
@@ -82,35 +116,114 @@ class RuleComparator:
                     )
                 )
 
-        puntaje_obligatorios = self._calcular_puntaje(
-            cumplidos_obligatorios,
-            len(obligatorios),
-            self.PESO_OBLIGATORIOS,
-        )
+        componentes = []
 
-        puntaje_deseables = self._calcular_puntaje(
-            cumplidos_deseables,
-            len(deseables),
-            self.PESO_DESEABLES,
-        )
+        if obligatorios:
+            componentes.append((
+                self._calcular_puntaje(
+                    cumplidos_obligatorios,
+                    len(obligatorios),
+                    self.PESO_OBLIGATORIOS,
+                ),
+                self.PESO_OBLIGATORIOS,
+            ))
 
-        # El 15 % de nivel y formación queda pendiente de definición.
-        puntaje_nivel = 0
+        if deseables:
+            componentes.append((
+                self._calcular_puntaje(
+                    cumplidos_deseables,
+                    len(deseables),
+                    self.PESO_DESEABLES,
+                ),
+                self.PESO_DESEABLES,
+            ))
 
-        puntaje = min(
-            100,
-            puntaje_obligatorios + puntaje_deseables + puntaje_nivel,
+        if requisitos_formacion:
+            componentes.append((
+                self._calcular_puntaje(
+                    cumplidos_formacion,
+                    len(requisitos_formacion),
+                    self.PESO_NIVEL_FORMACION,
+                ),
+                self.PESO_NIVEL_FORMACION,
+            ))
+
+        peso_activo = sum(peso for _, peso in componentes)
+
+        puntaje = (
+            round(
+                sum(puntos for puntos, _ in componentes)
+                / peso_activo * 100
+            )
+            if peso_activo
+            else 0
         )
 
         return ResultadoComparacion(
             requisitos_evaluados=evaluados,
             brechas=brechas,
-            puntaje_inicial=puntaje,
+            puntaje_inicial=min(100, puntaje),
             preguntas_aclaratorias=[],
         )
 
+    @classmethod
+    def _es_requisito_formacion(cls, requisito) -> bool:
+        categoria = cls._normalizar(requisito.categoria)
+        termino = cls._normalizar(requisito.termino)
+
+        indicadores = (
+            "formacion",
+            "educacion",
+            "nivel academico",
+            "nivel educativo",
+            "grado academico",
+            "titulo profesional",
+            "estudios universitarios",
+            "estudios tecnicos",
+            "bachiller",
+            "maestria",
+            "doctorado",
+        )
+
+        return any(
+            indicador in categoria or indicador in termino
+            for indicador in indicadores
+        )
+
+    @classmethod
+    def _coincide_requisito(
+        cls,
+        termino: str,
+        texto_cv_normalizado: str,
+    ) -> bool:
+        termino_normalizado = cls._normalizar(termino)
+
+        if not termino_normalizado:
+            return False
+
+        if termino_normalizado in texto_cv_normalizado:
+            return True
+
+        equivalencias = cls.EQUIVALENCIAS.get(
+            termino_normalizado, ()
+        )
+
+        return any(
+            cls._contiene_frase(texto_cv_normalizado, alternativa)
+            for alternativa in equivalencias
+        )
+
     @staticmethod
-    def _calcular_puntaje(cumplidos: int, total: int, peso: int) -> int:
+    def _contiene_frase(texto: str, frase: str) -> bool:
+        patron = r"(?<!\w)" + re.escape(frase) + r"(?!\w)"
+        return re.search(patron, texto) is not None
+
+    @staticmethod
+    def _calcular_puntaje(
+        cumplidos: int,
+        total: int,
+        peso: int,
+    ) -> int:
         if total == 0:
             return 0
         return round((cumplidos / total) * peso)
@@ -122,7 +235,8 @@ class RuleComparator:
             c for c in texto
             if unicodedata.category(c) != "Mn"
         )
-        return re.sub(r"\s+", " ", texto).strip()
+        texto = re.sub(r"\s+", " ", texto)
+        return texto.strip()
 
     @staticmethod
     def _obtener_textos_cv(cv) -> list[str]:
@@ -139,7 +253,10 @@ class RuleComparator:
             textos.append(seccion.contenido)
             textos.extend(seccion.elementos)
 
-        return [texto for texto in textos if texto.strip()]
+        return [
+            texto for texto in textos
+            if texto and texto.strip()
+        ]
 
     @staticmethod
     def _sugerir_seccion(categoria: str) -> str:

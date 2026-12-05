@@ -1,4 +1,9 @@
 import json
+import re
+import unicodedata
+
+from agente_cv.adapters.parser import HEADINGS
+from agente_cv.schemas.analysis import SeccionCV
 from typing import Sequence
 from agente_cv.ports.llm import LLMPort
 from agente_cv.schemas.analysis import (
@@ -47,6 +52,60 @@ class OfferAnalyzer:
         )
 
 
+def _extraer_secciones_literales(texto: str) -> list[SeccionCV]:
+    """Extrae secciones conservando el contenido literal del CV."""
+
+    etiquetas = {}
+    for nombre, titulos in HEADINGS.items():
+        for titulo in titulos:
+            etiquetas[titulo] = nombre
+
+    def normalizar(linea: str) -> str:
+        valor = unicodedata.normalize("NFD", linea.casefold())
+        valor = "".join(
+            c for c in valor
+            if not unicodedata.combining(c)
+        )
+        return re.sub(r"^[\s•#\-]+|[\s:]+$", "", valor)
+
+    bloques = []
+    nombre_actual = "general"
+    titulo_actual = ""
+    lineas_actuales = []
+
+    def guardar():
+        contenido = "".join(lineas_actuales).strip()
+        if contenido:
+            bloques.append(
+                SeccionCV(
+                    nombre=nombre_actual,
+                    titulo_original=titulo_actual,
+                    contenido=contenido,
+                    elementos=[
+                        linea.strip()
+                        for linea in contenido.splitlines()
+                        if linea.strip()
+                    ],
+                )
+            )
+
+    for linea in texto.splitlines(keepends=True):
+        titulo = normalizar(linea)
+        nombre = etiquetas.get(titulo)
+
+        if nombre:
+            guardar()
+            nombre_actual = nombre
+            titulo_actual = linea.strip()
+            lineas_actuales = []
+        else:
+            lineas_actuales.append(linea)
+
+    guardar()
+
+    return bloques
+
+
 class CVAnalyzer:
     """Analizador estructurado de CV enmascarado (T07)."""
 
@@ -79,7 +138,9 @@ class CVAnalyzer:
         )
         return CVAnalizado(
             perfil_resumido=parsed.perfil_resumido.strip(),
-            secciones=parsed.secciones,
+            secciones=_extraer_secciones_literales(
+            entrada.texto_enmascarado
+        ),
             habilidades_detectadas=dedupe_strings(parsed.habilidades_detectadas),
             experiencias_clave=dedupe_strings(parsed.experiencias_clave),
             idiomas_detectados=dedupe_strings(parsed.idiomas_detectados),

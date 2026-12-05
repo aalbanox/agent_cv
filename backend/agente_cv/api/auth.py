@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from datetime import datetime, timezone
+from fastapi.security import OAuth2PasswordRequestForm
 
 from agente_cv.core.auth import get_current_user
 from agente_cv.core.security import (
@@ -16,16 +17,28 @@ from agente_cv.db.models import Usuario, CodigoInvitacion
 from agente_cv.schemas.auth import (
     RegisterRequest,
     LoginRequest,
-    TokenResponse,
+    AuthResponse,
     UserResponse,
 )
 
-router = APIRouter(prefix="/api/auth", tags=["Autenticación"])
+router = APIRouter(prefix="/api/v1/auth", tags=["Autenticación"])
+
+
+def _auth_response(usuario: Usuario) -> AuthResponse:
+    return AuthResponse(
+        token=create_access_token(usuario.id),
+        usuario=UserResponse(
+            id=usuario.id,
+            nombre=usuario.nombre,
+            email=usuario.correo,
+            rol=usuario.rol,
+        ),
+    )
 
 
 @router.post(
-    "/register",
-    response_model=UserResponse,
+    "/registro",
+    response_model=AuthResponse,
     status_code=status.HTTP_201_CREATED,
 )
 def register(
@@ -79,6 +92,7 @@ def register(
 
     # Crear el usuario y consumir un uso de la invitación.
     usuario = Usuario(
+        nombre=data.nombre,
         correo=data.correo,
         hash_contrasena=hash_password(data.contrasena),
         rol="postulante",
@@ -89,19 +103,26 @@ def register(
     db.add(usuario)
 
     try:
+        db.flush()
+        response = _auth_response(usuario)
         db.commit()
-        db.refresh(usuario)
     except IntegrityError:
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="No se pudo registrar el usuario. Verifica los datos.",
-        )
+        ) from None
+    except RuntimeError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Autenticación no configurada.",
+        ) from None
 
-    return usuario
+    return response
 
 
-@router.post("/login", response_model=TokenResponse)
+@router.post("/login", response_model=AuthResponse)
 def login(
     data: LoginRequest,
     db: Session = Depends(get_db),
@@ -125,15 +146,37 @@ def login(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    token = create_access_token(usuario.id)
+    return _auth_response(usuario)
+@router.post("/token")
+def login_oauth2(
+    data: OAuth2PasswordRequestForm = Depends(),
+    db: Session = Depends(get_db),
+):
+    usuario = db.scalar(
+        select(Usuario).where(Usuario.correo == data.username.lower().strip())
+    )
 
-    return TokenResponse(access_token=token)
+    if (
+        usuario is None
+        or not verify_password(data.password, usuario.hash_contrasena)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Correo o contraseña incorrectos.",
+        )
 
+    return {
+        "access_token": create_access_token(usuario.id),
+        "token_type": "bearer",
+    }
 
 @router.get("/me", response_model=UserResponse)
 def get_me(
     usuario: Usuario = Depends(get_current_user),
 ):
-    """Devuelve los datos públicos del usuario autenticado."""
-
-    return usuario
+    return UserResponse(
+        id=usuario.id,
+        nombre=usuario.nombre,
+        email=usuario.correo,
+        rol=usuario.rol,
+    )

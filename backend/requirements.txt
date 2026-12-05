@@ -10,6 +10,8 @@ pydantic>=2.0,<3
 python-dotenv>=1.0,<2
 google-genai>=1.0,<2
 groq>=0.15,<1
+
+cryptography>=44,<49
+python-multipart>=0.0.20,<1
 pwdlib[argon2]>=0.2,<1
 PyJWT>=2.8,<3
-python-multipart>=0.0.9,<1
