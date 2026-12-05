@@ -2,8 +2,11 @@
 from types import SimpleNamespace
 
 from agente_cv.adapters.maquetado import estructurar, ubicaciones
+from agente_cv.api.routes import get_llm
 from agente_cv.export_text import FUENTE_DECLARADA, SECCION_DECLARADA, apply_approved
+from agente_cv.ports.llm import LLMPort
 from agente_cv.services.redaccion import _ubicar
+from main import app
 from test_adaptations_t14 import api_setup  # noqa: F401
 from test_declaraciones import con_redactor, preparar, responder
 
@@ -66,3 +69,44 @@ def test_solo_se_mueven_lineas_declaradas_a_lugares_existentes(api_setup):
     assert client.put(f"{url}/cambios/{original['id']}/ubicacion", json=destino).status_code == 409
     inexistente = {"ubicacion": "Cargo inventado"}
     assert client.put(f"{url}/cambios/{nuevo['id']}/ubicacion", json=inexistente).status_code == 422
+
+
+def con_dos_lineas():
+    primera, segunda = "Entorno X: estudiado en un curso.", "Construyó un inventario."
+
+    class Redactor(LLMPort):
+        def generar(self, prompt, esquema, system_instruction=None):
+            if esquema.__name__ == "Redacciones":
+                return {"redacciones": [{"id": 0, "texto": t} for t in (primera, segunda, segunda)]}
+            return {"nivel_fidelidad": 1, "es_fiel": True, "razon": "Revisado."}
+
+    app.dependency_overrides[get_llm] = Redactor
+    return [primera, segunda]
+
+
+def test_una_respuesta_dividida_da_dos_lineas_que_se_conservan_juntas(api_setup):
+    client, *_ = api_setup
+    url, pregunta = preparar(client)
+    esperadas = con_dos_lineas()
+    texto = "lo estudie en un curso y construi un inventario"
+    cambios = responder(client, url, pregunta, texto).json()["resultado"]["cambios"]
+    nuevos = [c for c in cambios if c["fuente"] == FUENTE_DECLARADA]
+    assert sorted(c["texto_propuesto"] for c in nuevos) == sorted(esperadas)
+    ids = {c["id"] for c in nuevos}
+
+    assert client.patch(f"{url}/cambios/{nuevos[0]['id']}", json={"estado": "rechazado"}).status_code == 200
+    assert client.patch(f"{url}/cambios/{nuevos[1]['id']}", json={"estado": "aprobado"}).status_code == 200
+    detalle = responder(client, url, pregunta, texto).json()
+    assert ids <= {c["id"] for c in detalle["resultado"]["cambios"]}
+    assert detalle["redacciones_disponibles"] == 2
+
+    detalle = responder(client, url, pregunta, texto + " en equipo").json()
+    assert not ids & {c["id"] for c in detalle["resultado"]["cambios"]}
+
+
+def test_al_dividir_la_habilidad_no_sigue_al_cargo_nombrado():
+    lugares = list(ubicaciones(CV))
+    respuesta = "lo estudie en clase y lo use en entidadx"
+    assert _ubicar(respuesta, 2, lugares, "Entorno X: estudiado en clase.") == "Habilidades"
+    assert _ubicar(respuesta, None, lugares, "Construyó un inventario.") == CARGO
+    assert _ubicar(respuesta, 1, lugares, "Construyó un inventario.") == PROYECTO

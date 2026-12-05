@@ -20,6 +20,7 @@ from agente_cv.services.verifier import ChangeVerifier, _menciona
 
 INSTRUCCION = load_system_prompt("redaccion.txt")
 INSTRUCCION_VERIFICADOR = load_system_prompt("verificador_texto.txt")
+MAX_LINEAS_POR_RESPUESTA = 3
 
 
 _TIEMPO = re.compile(r"\b(?:\d+|un|una|dos|tres|cuatro|cinco|seis)\s+(?:ano|anos|año|años|mes|meses|year|years|month|months)\b", re.IGNORECASE)
@@ -70,13 +71,38 @@ def _nombrada(respuesta: str, lugares: list[str]) -> str | None:
     return hallados[0] if len(hallados) == 1 else None
 
 
-def _ubicar(respuesta: str, destino: int | None, lugares: list[str]) -> str:
-    """Lo que la persona nombra manda sobre la sugerencia del modelo."""
-    if nombrada := _nombrada(respuesta, lugares):
-        return nombrada
-    if destino is not None and 0 <= destino < len(lugares):
-        return lugares[destino]
-    return SECCION_DECLARADA
+def _ubicar(
+    respuesta: str, destino: int | None, lugares: list[str], linea: str | None = None
+) -> str:
+    """Lo que la persona nombra manda sobre la sugerencia del modelo.
+
+    ``linea`` se indica cuando la respuesta se dividió: entonces cada parte puede
+    ir a un lugar distinto del que nombra la respuesta completa.
+    """
+    sugerida = lugares[destino] if destino is not None and 0 <= destino < len(lugares) else None
+    if linea is not None:
+        if sugerida == "Habilidades":
+            return sugerida
+        return _nombrada(linea, lugares) or sugerida or _nombrada(respuesta, lugares) or SECCION_DECLARADA
+    return _nombrada(respuesta, lugares) or sugerida or SECCION_DECLARADA
+
+
+def _por_respuesta(redacciones: list[Redaccion]) -> dict[int, list[Redaccion]]:
+    """Líneas no vacías ni repetidas de cada respuesta."""
+    partes: dict[int, dict[str, Redaccion]] = {}
+    for item in redacciones:
+        if texto := " ".join(item.texto.split()):
+            partes.setdefault(item.id, {}).setdefault(texto, item.model_copy(update={"texto": texto}))
+    return {indice: list(lineas.values())[:MAX_LINEAS_POR_RESPUESTA] for indice, lineas in partes.items()}
+
+
+def _perdido(original: str, redactado: str) -> str | None:
+    """Dato de la respuesta que ninguna de sus líneas conserva."""
+    if missing_placeholders(original, redactado):
+        return "Se perdió un dato protegido."
+    if _TIEMPO.search(original) and not _TIEMPO.search(redactado):
+        return "La redacción perdió el tiempo que indicaste. Vuelve a adaptar."
+    return None
 
 
 async def redactar(
@@ -90,7 +116,7 @@ async def redactar(
     rigor: str,
     lugares: list[str] | None = None,
 ) -> list[Propuesta]:
-    """Una llamada redacta todo; el verificador revisa cada línea por separado."""
+    """Una llamada redacta todo, quizá en varias líneas; cada línea se verifica aparte."""
     lugares = lugares or []
     pedido = {
         "idioma": idioma,
@@ -109,50 +135,47 @@ async def redactar(
             system_instruction=INSTRUCCION,
         ),
     )
-    textos = {item.id: " ".join(item.texto.split()) for item in salida.redacciones}
-    destinos = {item.id: item.destino for item in salida.redacciones}
+    partes = _por_respuesta(salida.redacciones)
     verificador = ChangeVerifier(llm)
     propuestas: list[Propuesta] = []
     for indice, respuesta in enumerate(respuestas):
-        texto = textos.get(indice, "")
-        if not texto:
+        lineas = partes.get(indice, [])
+        if not lineas:
             continue
         respaldo = f"{respuesta.asunto}: {respuesta.texto}"
-        anadidas = [
-            clave for clave in palabras_clave
-            if _menciona(_sin_punto(texto), _sin_punto(clave))
-            and not _menciona(_sin_punto(respaldo), _sin_punto(clave))
-        ]
-        if missing_placeholders(respuesta.texto, texto):
-            propuestas.append(Propuesta(respuesta, texto, 3, False, "Se perdió un dato protegido."))
-            continue
-        if anadidas:
-            razon = f"Añade algo que no escribiste: {', '.join(anadidas)}."
-            propuestas.append(Propuesta(respuesta, texto, 3, False, razon))
-            continue
-        if _TIEMPO.search(respuesta.texto) and not _TIEMPO.search(texto):
-            razon = "La redacción perdió el tiempo que indicaste. Vuelve a adaptar."
-            propuestas.append(Propuesta(respuesta, texto, 3, False, razon))
-            continue
-        evaluacion = await coordinacion.ejecutar(
-            "verificador",
-            partial(
-                verificador.evaluar_texto,
-                fuente=respaldo,
-                texto=texto,
-                seccion="Información adicional",
-                cv_analizado=cv,
-                respuestas_usuario=(
-                    RespuestaAclaratoria(pregunta=respuesta.pregunta, respuesta=respuesta.texto),
+        perdido = _perdido(respuesta.texto, " ".join(item.texto for item in lineas))
+        for item in lineas:
+            texto = item.texto
+            ubicacion = _ubicar(
+                respuesta.texto, item.destino, lugares, texto if len(lineas) > 1 else None
+            )
+            anadidas = [
+                clave for clave in palabras_clave
+                if _menciona(_sin_punto(texto), _sin_punto(clave))
+                and not _menciona(_sin_punto(respaldo), _sin_punto(clave))
+            ]
+            razon = perdido or (f"Añade algo que no escribiste: {', '.join(anadidas)}." if anadidas else None)
+            if razon:
+                propuestas.append(Propuesta(respuesta, texto, 3, False, razon, ubicacion))
+                continue
+            evaluacion = await coordinacion.ejecutar(
+                "verificador",
+                partial(
+                    verificador.evaluar_texto,
+                    fuente=respaldo,
+                    texto=texto,
+                    seccion=ubicacion,
+                    cv_analizado=cv,
+                    respuestas_usuario=(
+                        RespuestaAclaratoria(pregunta=respuesta.pregunta, respuesta=respuesta.texto),
+                    ),
+                    rigor=rigor,
+                    system_instruction=INSTRUCCION_VERIFICADOR,
                 ),
-                rigor=rigor,
-                system_instruction=INSTRUCCION_VERIFICADOR,
-            ),
-        )
-        maximo = 0 if rigor == "estricto" else 1
-        propuestas.append(Propuesta(
-            respuesta, texto, evaluacion.nivel_fidelidad,
-            evaluacion.nivel_fidelidad <= maximo, evaluacion.razon,
-            _ubicar(respuesta.texto, destinos.get(indice), lugares),
-        ))
+            )
+            maximo = 0 if rigor == "estricto" else 1
+            propuestas.append(Propuesta(
+                respuesta, texto, evaluacion.nivel_fidelidad,
+                evaluacion.nivel_fidelidad <= maximo, evaluacion.razon, ubicacion,
+            ))
     return propuestas

@@ -488,6 +488,11 @@ adaptación rehecha hereda las respuestas anteriores.
 
 ## Ubicación de las líneas declaradas
 
+Una respuesta que mezcla cosas distintas (por ejemplo, dónde se estudió algo y
+qué se construyó con ello) puede dar hasta tres cambios con el mismo `motivo`,
+cada uno con su `seccion`. Se conservan mientras la respuesta no cambie y alguno
+siga propuesto o aprobado; si no, se redactan de nuevo juntos.
+
 La adaptación incluye `ubicaciones`: «Información adicional», cada cargo o
 proyecto del CV y «Habilidades». La `seccion` de un cambio declarado es una de
 ellas. Se sugiere el cargo o proyecto que la respuesta nombra y, si no nombra

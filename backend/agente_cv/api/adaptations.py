@@ -766,7 +766,7 @@ def _guardar_respuestas(
     comparison = (adaptation.resultado_json or {}).get("comparacion_inicial") or {}
     requisitos = comparison.get("requisitos_evaluados") or []
     vigentes: dict[str, Respuesta] = {}
-    # Una misma respuesta a varias preguntas produce una sola línea en el CV.
+    # Una misma respuesta a varias preguntas se redacta una sola vez.
     por_texto: dict[str, list[tuple[str, str]]] = {}
     for pregunta, texto in declaradas(repo, adaptation).items():
         por_texto.setdefault(texto, []).append((pregunta, asunto_de(pregunta, requisitos)))
@@ -774,15 +774,23 @@ def _guardar_respuestas(
         asunto = " / ".join(dict.fromkeys(asunto for _, asunto in preguntas))
         vigentes[_motivo(asunto)] = Respuesta(preguntas[0][0], asunto, texto)
 
-    retirados = set()
+    # Una respuesta puede haber dado varias líneas: se conservan o se rehacen juntas.
+    grupos: dict[str, list[m.Cambio]] = {}
     for cambio in repo.list(m.Cambio, adaptacion_id=adaptation.id):
-        if not es_declarado(cambio):
+        if es_declarado(cambio):
+            grupos.setdefault(cambio.motivo, []).append(cambio)
+    retirados = set()
+    for motivo, cambios in grupos.items():
+        respuesta = vigentes.get(motivo)
+        sigue = (
+            respuesta is not None
+            and all(c.texto_original == respuesta.texto for c in cambios)
+            and any(c.estado in {"propuesto", "aprobado"} for c in cambios)
+        )
+        if sigue:
+            del vigentes[motivo]
             continue
-        respuesta = vigentes.get(cambio.motivo)
-        sigue = respuesta is not None and respuesta.texto == cambio.texto_original
-        if sigue and cambio.estado in {"propuesto", "aprobado"}:
-            del vigentes[cambio.motivo]
-        else:
+        for cambio in cambios:
             retirados.add(cambio.id)
             repo.session.delete(cambio)
     if retirados:
