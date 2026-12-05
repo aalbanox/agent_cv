@@ -38,7 +38,7 @@ class PlantillaEntrada(BaseModel):
     nombre: str = Field(min_length=1, max_length=255)
     carrera: str = Field(min_length=1, max_length=255)
     nivel: NivelPuesto = 'sin_especificar'
-    clave_exportador: Literal['clasica', 'compacta'] = 'clasica'
+    clave_exportador: Literal['clasica', 'moderna', 'compacta'] = 'clasica'
     orden_secciones: list[str] = Field(default_factory=list, max_length=len(HEADINGS))
 
     @field_validator('orden_secciones')

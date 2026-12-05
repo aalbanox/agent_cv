@@ -486,6 +486,14 @@ del CV se enmascaran y los datos personales nuevos reciben `422`. Un requisito
 respondido y sin decidir figura como `declarado`, que no equivale a `cumple`. Una
 adaptación rehecha hereda las respuestas anteriores.
 
+## Plantillas de exportación
+
+`plantilla` admite `clasica` (serif, cabecera centrada), `moderna` (color en
+títulos) y `compacta` (letra y márgenes menores). Todas son de una columna, sin
+tablas ni imágenes. La exportación reconoce nombre, contacto, títulos, cargos y
+viñetas, y une los renglones que el archivo original traía cortados; no cambia
+palabras.
+
 ## Límites por minuto
 
 Las rutas con sesión cuentan por cuenta; sin token válido, por dirección. Se

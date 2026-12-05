@@ -55,7 +55,7 @@ class DecisionCambio(BaseModel):
 
 class SolicitudExportacion(BaseModel):
     formato: Literal["pdf", "docx"]
-    plantilla: Literal["clasica", "compacta"] = "clasica"
+    plantilla: Literal["clasica", "moderna", "compacta"] = "clasica"
     plantilla_id: str | None = None
     idioma: Literal["es", "en"] | None = None
     longitud: LongitudCV | None = None
@@ -714,9 +714,13 @@ def _guardar_respuestas(
     comparison = (adaptation.resultado_json or {}).get("comparacion_inicial") or {}
     requisitos = comparison.get("requisitos_evaluados") or []
     vigentes: dict[str, Respuesta] = {}
+    # Una misma respuesta a varias preguntas produce una sola línea en el CV.
+    por_texto: dict[str, list[tuple[str, str]]] = {}
     for pregunta, texto in declaradas(repo, adaptation).items():
-        asunto = asunto_de(pregunta, requisitos)
-        vigentes[_motivo(asunto)] = Respuesta(pregunta, asunto, texto)
+        por_texto.setdefault(texto, []).append((pregunta, asunto_de(pregunta, requisitos)))
+    for texto, preguntas in por_texto.items():
+        asunto = " / ".join(dict.fromkeys(asunto for _, asunto in preguntas))
+        vigentes[_motivo(asunto)] = Respuesta(preguntas[0][0], asunto, texto)
 
     retirados = set()
     for cambio in repo.list(m.Cambio, adaptacion_id=adaptation.id):

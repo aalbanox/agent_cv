@@ -131,3 +131,11 @@ def test_la_adaptacion_rehecha_conserva_lo_respondido_antes(api_setup):
     detalle = client.get(f"/api/v1/adaptaciones/{nueva['adaptacion_id']}").json()
     heredada = next(p for p in detalle["preguntas"] if p["texto"] == pregunta["texto"])
     assert heredada["respuesta"] == dato["texto"]
+
+
+def test_una_redaccion_que_pierde_el_tiempo_indicado_se_bloquea(api_setup):
+    client, *_ = api_setup
+    url, pregunta = preparar(client)
+    con_redactor("Experiencia acumulada en la entidad.")
+    cambio = responder(client, url, pregunta, "ya cumplí un año en la entidad").json()["resultado"]["cambios"][-1]
+    assert cambio["estado"] == "bloqueado" and "tiempo" in cambio["razon_verificacion"]

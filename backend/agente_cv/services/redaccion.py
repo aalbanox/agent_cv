@@ -1,5 +1,6 @@
 """Convierte respuestas de la persona en líneas de CV verificadas (RF19, RN07)."""
 import json
+import re
 from dataclasses import dataclass
 from functools import partial
 
@@ -18,6 +19,14 @@ from agente_cv.services.verifier import ChangeVerifier, _menciona
 
 INSTRUCCION = load_system_prompt("redaccion.txt")
 INSTRUCCION_VERIFICADOR = load_system_prompt("verificador_texto.txt")
+
+
+_TIEMPO = re.compile(r"\b(?:\d+|un|una|dos|tres|cuatro|cinco|seis)\s+(?:ano|anos|año|años|mes|meses|year|years|month|months)\b", re.IGNORECASE)
+
+
+def _sin_punto(texto: str) -> str:
+    """«.NET» y «NET» son el mismo nombre."""
+    return re.sub(r"(?<!\w)\.(?=\w)", "", texto)
 
 
 class Redaccion(BaseModel):
@@ -84,13 +93,18 @@ async def redactar(
         respaldo = f"{respuesta.asunto}: {respuesta.texto}"
         anadidas = [
             clave for clave in palabras_clave
-            if _menciona(texto, clave) and not _menciona(respaldo, clave)
+            if _menciona(_sin_punto(texto), _sin_punto(clave))
+            and not _menciona(_sin_punto(respaldo), _sin_punto(clave))
         ]
         if missing_placeholders(respuesta.texto, texto):
             propuestas.append(Propuesta(respuesta, texto, 3, False, "Se perdió un dato protegido."))
             continue
         if anadidas:
             razon = f"Añade algo que no escribiste: {', '.join(anadidas)}."
+            propuestas.append(Propuesta(respuesta, texto, 3, False, razon))
+            continue
+        if _TIEMPO.search(respuesta.texto) and not _TIEMPO.search(texto):
+            razon = "La redacción perdió el tiempo que indicaste. Vuelve a adaptar."
             propuestas.append(Propuesta(respuesta, texto, 3, False, razon))
             continue
         evaluacion = await coordinacion.ejecutar(

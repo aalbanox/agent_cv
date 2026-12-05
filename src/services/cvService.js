@@ -220,7 +220,8 @@ export const redactarRespuestas = async (adaptacionId, respuestas) => {
   );
 };
 
-export const exportarAdaptacion = async (adaptacionId, formato, plantillaId) => {
+/** `seleccion` es `base:<estilo>` o el identificador de una plantilla del catálogo. */
+export const exportarAdaptacion = async (adaptacionId, formato, seleccion) => {
   if (!['pdf', 'docx'].includes(formato)) {
     throw new Error('Selecciona PDF o DOCX para exportar.');
   }
@@ -234,8 +235,9 @@ export const exportarAdaptacion = async (adaptacionId, formato, plantillaId) => 
       },
       body: JSON.stringify({
         formato,
-        plantilla: 'clasica',
-        ...(plantillaId ? { plantilla_id: plantillaId } : {}),
+        ...(seleccion.startsWith('base:')
+          ? { plantilla: seleccion.slice(5) }
+          : { plantilla_id: seleccion }),
       }),
     },
   );

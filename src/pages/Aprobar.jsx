@@ -55,7 +55,7 @@ export default function Aprobar() {
   const [formato, setFormato] = useState('pdf');
   const [isExporting, setIsExporting] = useState(false);
   const [plantillas, setPlantillas] = useState([]);
-  const [plantillaId, setPlantillaId] = useState('');
+  const [plantillaId, setPlantillaId] = useState('base:clasica');
   const [errorExportacion, setErrorExportacion] = useState('');
   const [exportacionExitosa, setExportacionExitosa] = useState(false);
 
@@ -269,7 +269,7 @@ export default function Aprobar() {
                       <strong>Motivo:</strong> {cambio.motivo}
                     </p>
                   )}
-                  {cambio.razonVerificacion && (
+                  {cambio.estado === 'bloqueado' && cambio.razonVerificacion && (
                     <p className="aprobar-reason">{cambio.razonVerificacion}</p>
                   )}
 
@@ -327,16 +327,14 @@ export default function Aprobar() {
                 <option value="pdf">PDF</option>
                 <option value="docx">Word (DOCX)</option>
               </select>
-              {plantillas.length > 0 && (
-                <>
-                  <label htmlFor="aprobar-plantilla">Plantilla</label>
-                  <select id="aprobar-plantilla" value={plantillaId} disabled={isExporting}
-                    onChange={(event) => setPlantillaId(event.target.value)}>
-                    <option value="">Clásica</option>
-                    {plantillas.map((p) => <option key={p.id} value={p.id}>{p.nombre} ({p.carrera})</option>)}
-                  </select>
-                </>
-              )}
+              <label htmlFor="aprobar-plantilla">Plantilla</label>
+              <select id="aprobar-plantilla" value={plantillaId} disabled={isExporting}
+                onChange={(event) => setPlantillaId(event.target.value)}>
+                <option value="base:clasica">Clásica (formato universitario)</option>
+                <option value="base:moderna">Moderna (con color)</option>
+                <option value="base:compacta">Compacta (menos páginas)</option>
+                {plantillas.map((p) => <option key={p.id} value={p.id}>{p.nombre} ({p.carrera})</option>)}
+              </select>
             </div>
 
             <p className="aprobar-export-hint" id="aprobar-export-hint">

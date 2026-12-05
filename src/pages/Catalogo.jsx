@@ -68,7 +68,7 @@ function Editor({ tipo, carreras = [], onActualizado }) {
       </> : <>
         <label>Carrera<select required value={form.carrera} onChange={e => actualizar('carrera', e.target.value)}><option value="">Seleccionar</option>{carreras.filter(c => c.activa || c.nombre === form.carrera).map(c => <option key={c.id} value={c.nombre}>{c.nombre}</option>)}</select></label>
         <label>Nivel<select value={form.nivel} onChange={e => actualizar('nivel', e.target.value)}>{['sin_especificar', 'practicante', 'junior', 'semi_senior', 'senior'].map(n => <option key={n} value={n}>{n.replaceAll('_', ' ')}</option>)}</select></label>
-        <label>Estilo<select value={form.clave_exportador} onChange={e => actualizar('clave_exportador', e.target.value)}><option value="clasica">Clásica</option><option value="compacta">Compacta</option></select></label>
+        <label>Estilo<select value={form.clave_exportador} onChange={e => actualizar('clave_exportador', e.target.value)}><option value="clasica">Clásica</option><option value="moderna">Moderna</option><option value="compacta">Compacta</option></select></label>
         <label>Orden de secciones (separadas por comas)<textarea placeholder={SECCIONES} value={form.orden_secciones} onChange={e => actualizar('orden_secciones', e.target.value)} /></label>
         <p className="catalogo-nota">Secciones válidas: {SECCIONES}. Las no indicadas se conservan.</p>
       </>}

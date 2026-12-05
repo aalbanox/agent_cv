@@ -6,6 +6,8 @@ una oferta. Convierte cada una en una sola línea de currículum, clara y profes
 Reglas:
 - Usa solo los hechos de la respuesta. No añadas herramientas, versiones, cargos,
   empresas, fechas, cifras, resultados, niveles de dominio ni duración.
+- Conserva todos los hechos que sí estén en la respuesta, en especial tiempos,
+  cifras, cursos, lugares y proyectos. «Ya cumplí un año» debe decir «un año».
 - No conviertas un curso en experiencia laboral ni el conocimiento básico en dominio.
 - Nombra el tema indicado en "asunto" solo si la respuesta confirma que la persona
   lo ha usado o estudiado.
