@@ -53,3 +53,9 @@ def test_cada_plantilla_genera_pdf_y_word_sin_tablas(plantilla):
     word = Document(BytesIO(exportador.export(CV, "docx", plantilla=plantilla).contenido))
     assert not word.tables and not word.inline_shapes
     assert any(p.style.name == "List Bullet" for p in word.paragraphs)
+
+
+def test_una_linea_muy_larga_al_final_no_impide_unir_los_renglones():
+    bloques = estructurar(CV + "\n- " + "Línea añadida muy extensa " * 8)
+    assert any(b.tipo == "vineta" and b.texto.endswith("QR y un panel administrativo.") for b in bloques)
+    assert any(b.texto.endswith("React y PostgreSQL.") and b.texto.startswith("Estudiante de octavo") for b in bloques)

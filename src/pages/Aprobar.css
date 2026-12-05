@@ -532,3 +532,24 @@
     flex: 1;
   }
 }
+
+.aprobar-ubicacion {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.aprobar-ubicacion select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink-primary);
+  font: inherit;
+  font-weight: 400;
+}

@@ -486,6 +486,16 @@ del CV se enmascaran y los datos personales nuevos reciben `422`. Un requisito
 respondido y sin decidir figura como `declarado`, que no equivale a `cumple`. Una
 adaptación rehecha hereda las respuestas anteriores.
 
+## Ubicación de las líneas declaradas
+
+La adaptación incluye `ubicaciones`: «Información adicional», cada cargo o
+proyecto del CV y «Habilidades». La `seccion` de un cambio declarado es una de
+ellas. Se sugiere el cargo o proyecto que la respuesta nombra y, si no nombra
+ninguno, el que proponga el modelo. `PUT
+/api/v1/adaptaciones/{id}/cambios/{cambio_id}/ubicacion` con `{"ubicacion"}` la
+cambia sin llamar al modelo (`409` si el cambio no es declarado, `422` si el lugar
+no existe). Al exportar, la línea se añade como viñeta al final de ese lugar.
+
 ## Plantillas de exportación
 
 `plantilla` admite `clasica` (serif, cabecera centrada), `moderna` (color en

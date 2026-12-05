@@ -64,6 +64,7 @@ export const normalizarAdaptacion = (raw) => {
     preguntas: Array.isArray(raw.preguntas) ? raw.preguntas : [],
     rigor: raw.opciones?.rigor ?? 'moderado',
     redaccionesDisponibles: raw.redacciones_disponibles ?? 0,
+    ubicaciones: Array.isArray(raw.ubicaciones) ? raw.ubicaciones : [],
   };
 };
 
@@ -203,6 +204,20 @@ export const decidirCambio = async (adaptacionId, cambioId, estado) => {
   );
   return normalizarCambio(
     await leerJson(response, 'La API devolvió una decisión no válida.'),
+  );
+};
+
+export const ubicarCambio = async (adaptacionId, cambioId, ubicacion) => {
+  const response = await apiRequest(
+    `/api/v1/adaptaciones/${encodeURIComponent(adaptacionId)}/cambios/${encodeURIComponent(cambioId)}/ubicacion`,
+    {
+      method: 'PUT',
+      headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ubicacion }),
+    },
+  );
+  return normalizarAdaptacion(
+    await leerJson(response, 'La API devolvió una adaptación no válida.'),
   );
 };
 

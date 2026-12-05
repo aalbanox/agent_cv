@@ -1,4 +1,5 @@
 """Transformaciones deterministas del texto enmascarado antes de exportar."""
+from agente_cv.adapters.maquetado import ubicaciones
 from agente_cv.adapters.parser import detect_sections
 
 # Cambios nacidos de una respuesta de la persona: no sustituyen texto, se añaden.
@@ -25,7 +26,7 @@ def apply_approved(texto: str, cambios, *, rigor: str = 'moderado', idioma: str 
         if c.nivel_fidelidad not in range(limit+1) or not c.fuente.strip():
             raise ValueError('El cambio aprobado no cumple las reglas de fidelidad.')
         if es_declarado(c):
-            anexos.append(f'- {c.texto_propuesto}')
+            anexos.append((c.seccion, f'- {c.texto_propuesto}'))
             continue
         old = c.texto_original
         if not old or texto.count(old) != 1:
@@ -37,10 +38,25 @@ def apply_approved(texto: str, cambios, *, rigor: str = 'moderado', idioma: str 
         raise ValueError('Hay cambios aprobados que se superponen.')
     for start, end, new in reversed(spans):
         texto = texto[:start] + new + texto[end:]
-    if anexos:
-        encabezado = _ENCABEZADOS.get(idioma, _ENCABEZADOS['es'])
-        texto = '\n'.join([texto, '', encabezado, *sorted(anexos)])
-    return texto
+    return _anadir(texto, anexos, idioma) if anexos else texto
+
+
+def _anadir(texto: str, anexos: list[tuple[str, str]], idioma: str) -> str:
+    """Pone cada línea declarada al final de su lugar; sin lugar, en una sección aparte."""
+    lugares = ubicaciones(texto)
+    lineas = texto.split('\n')
+    colocadas: dict[int, list[str]] = {}
+    sueltas = []
+    for lugar, linea in sorted(anexos):
+        if lugar in lugares:
+            colocadas.setdefault(lugares[lugar], []).append(linea)
+        else:
+            sueltas.append(linea)
+    for indice in sorted(colocadas, reverse=True):
+        lineas[indice + 1:indice + 1] = colocadas[indice]
+    if sueltas:
+        lineas += ['', _ENCABEZADOS.get(idioma, _ENCABEZADOS['es']), *sueltas]
+    return '\n'.join(lineas)
 
 
 def reordenar_secciones(texto: str, orden: list[str]) -> str:

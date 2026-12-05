@@ -4,6 +4,7 @@ import {
   consultarAdaptacion,
   decidirCambio,
   exportarAdaptacion,
+  ubicarCambio,
 } from '../services/cvService';
 import { listarPlantillas } from '../services/catalogoService';
 import { guardarDescarga } from '../utils/guardarDescarga';
@@ -118,6 +119,21 @@ export default function Aprobar() {
       await persistirDecision(cambioId, estado);
     } catch (error) {
       setActionError(error?.message || 'No se pudo guardar la decisión.');
+    }
+  };
+
+  const mover = async (cambioId, ubicacion) => {
+    setActionError('');
+    setPendingChangeIds((current) => [...new Set([...current, cambioId])]);
+    try {
+      const nueva = await ubicarCambio(adaptacionId, cambioId, ubicacion);
+      setAdaptacion(nueva);
+      setCambios(nueva.cambios);
+      setExportacionExitosa(false);
+    } catch (error) {
+      setActionError(error?.message || 'No se pudo guardar la ubicación.');
+    } finally {
+      setPendingChangeIds((current) => current.filter((id) => id !== cambioId));
     }
   };
 
@@ -245,7 +261,9 @@ export default function Aprobar() {
                   key={cambio.id}
                 >
                   <header className="aprobar-card-header">
-                    <span className="aprobar-section-label">{cambio.seccion}</span>
+                    <span className="aprobar-section-label">
+                      {cambio.fuente === FUENTE_DECLARADA ? 'Línea nueva con tu respuesta' : cambio.seccion}
+                    </span>
                     <span className={`aprobar-state aprobar-state--${cambio.estado}`}>
                       {getStateLabel(cambio, adaptacion?.rigor)}
                     </span>
@@ -271,6 +289,16 @@ export default function Aprobar() {
                   )}
                   {cambio.estado === 'bloqueado' && cambio.razonVerificacion && (
                     <p className="aprobar-reason">{cambio.razonVerificacion}</p>
+                  )}
+
+                  {cambio.fuente === FUENTE_DECLARADA && cambio.estado !== 'bloqueado' && (
+                    <label className="aprobar-ubicacion">
+                      Se añadirá en
+                      <select value={cambio.seccion} disabled={isPending}
+                        onChange={(event) => mover(cambio.id, event.target.value)}>
+                        {adaptacion?.ubicaciones.map((lugar) => <option key={lugar} value={lugar}>{lugar}</option>)}
+                      </select>
+                    </label>
                   )}
 
                   <div className="aprobar-card-actions">

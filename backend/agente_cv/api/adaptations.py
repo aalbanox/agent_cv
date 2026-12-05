@@ -18,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 from agente_cv.adapters.exporter import DocumentExporter
+from agente_cv.adapters.maquetado import ubicaciones
 from agente_cv.adapters.parser import DocumentParser, InvalidCV, MAX_BYTES
 from agente_cv.adapters.repository import SQLRepository
 from agente_cv.api.master_cv_routes import datos_del_titular, get_cipher, get_masker, get_repo
@@ -74,6 +75,10 @@ class Declaracion(BaseModel):
     pregunta_id: str
     # Vacío retira la respuesta.
     texto: str = Field("", max_length=2000)
+
+
+class SolicitudUbicacion(BaseModel):
+    ubicacion: str = Field(..., min_length=1, max_length=600)
 
 
 class SolicitudDeclaraciones(BaseModel):
@@ -265,6 +270,7 @@ def _adaptation_response(
         stored = changes.get(item.get("id"))
         if stored is not None:
             item["estado"] = stored.estado
+            item["seccion"] = stored.seccion
 
     comparison = result.get("comparacion_inicial") or {}
     initial = comparison.get("requisitos_evaluados")
@@ -311,6 +317,9 @@ def _adaptation_response(
         "resultado": result,
         "explicacion": _restaurar_valores(explanation, masker, mapa),
         "preguntas": _restaurar_valores(questions, masker, mapa),
+        "ubicaciones": _restaurar_valores(
+            [SECCION_DECLARADA, *ubicaciones(cv.texto_enmascarado)], masker, mapa
+        ),
         "redacciones_disponibles": max(
             0, MAX_REDACCIONES - (adaptation.opciones or {}).get("redacciones", 0)
         ),
@@ -604,6 +613,48 @@ async def responder_preguntas(
     )
 
 
+@router.put("/{adaptacion_id}/cambios/{cambio_id}/ubicacion")
+def ubicar_declaracion(
+    adaptacion_id: str,
+    cambio_id: str,
+    request: SolicitudUbicacion,
+    _: None = Depends(verify_read_rate_limit),
+    repo: SQLRepository = Depends(get_repo),
+    cipher: Fernet = Depends(get_cipher),
+    masker: MaskerPort = Depends(get_masker),
+) -> dict:
+    """La persona elige en qué parte del CV va una línea nacida de su respuesta."""
+    adaptation = repo.get(m.Adaptacion, adaptacion_id)
+    change = repo.get(m.Cambio, cambio_id)
+    if adaptation is None or change is None or change.adaptacion_id != adaptacion_id:
+        raise HTTPException(404, "Cambio no encontrado.")
+    cv = repo.get(m.CV, adaptation.cv_id)
+    if cv is None:
+        raise HTTPException(404, "Adaptación no encontrada.")
+    if not es_declarado(change):
+        raise HTTPException(409, "Solo se pueden mover las líneas creadas con tus respuestas.")
+    mapa = _mapa_cv(cv, cipher)
+    validas = {
+        masker.restore(lugar, mapa): lugar
+        for lugar in [SECCION_DECLARADA, *ubicaciones(cv.texto_enmascarado)]
+    }
+    if request.ubicacion not in validas:
+        raise HTTPException(422, "Esa ubicación no existe en tu CV.")
+    try:
+        change.seccion = validas[request.ubicacion]
+        repo.session.flush()
+        _actualizar_estado(repo, adaptation)
+        repo.session.commit()
+    except ValueError as exc:
+        repo.session.rollback()
+        raise HTTPException(409, str(exc)) from None
+    except SQLAlchemyError as exc:
+        logger.error("No se pudo mover la línea: %s", type(exc).__name__)
+        repo.session.rollback()
+        raise HTTPException(503, "No se pudo guardar la ubicación.") from None
+    return _adaptation_response(repo, adaptation, cipher, masker)
+
+
 @router.post("/{adaptacion_id}/redactar")
 async def redactar_respuestas(
     adaptacion_id: str,
@@ -662,6 +713,7 @@ async def redactar_respuestas(
                 palabras_clave=(resultado.get("oferta") or {}).get("palabras_clave_ats") or [],
                 idioma=opciones.get("idioma", "es"),
                 rigor=opciones.get("rigor", "moderado"),
+                lugares=list(ubicaciones(cv.texto_enmascarado)),
             )
         _proponer(repo, adaptation, propuestas)
         registrar()
@@ -751,7 +803,7 @@ def _proponer(repo: SQLRepository, adaptation: m.Adaptacion, propuestas) -> None
     nuevos = []
     for propuesta in propuestas:
         datos = {
-            "seccion": SECCION_DECLARADA,
+            "seccion": propuesta.ubicacion,
             "texto_original": propuesta.respuesta.texto,
             "texto_propuesto": propuesta.texto,
             "fuente": FUENTE_DECLARADA,

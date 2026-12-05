@@ -6,6 +6,7 @@ from functools import partial
 
 from pydantic import BaseModel, Field
 
+from agente_cv.export_text import SECCION_DECLARADA
 from agente_cv.ports.llm import LLMPort
 from agente_cv.schemas.analysis import CVAnalizado
 from agente_cv.schemas.rewriting import RespuestaAclaratoria
@@ -32,6 +33,7 @@ def _sin_punto(texto: str) -> str:
 class Redaccion(BaseModel):
     id: int
     texto: str = Field("", max_length=600)
+    destino: int | None = None
 
 
 class Redacciones(BaseModel):
@@ -54,6 +56,27 @@ class Propuesta:
     nivel: int
     aprobable: bool
     razon: str
+    ubicacion: str = SECCION_DECLARADA
+
+
+def _nombrada(respuesta: str, lugares: list[str]) -> str | None:
+    """Cargo o proyecto que la respuesta nombra, si es uno solo."""
+    def propios(lugar: str) -> list[str]:
+        nombres = re.findall(r"\b[A-ZÁÉÍÓÚÑ]{4,}\b", lugar)
+        inicial = re.match(r"(\w{4,})\s+—", lugar)
+        return [*nombres, *([inicial[1]] if inicial else [])]
+
+    hallados = [lugar for lugar in lugares if any(_menciona(respuesta, n) for n in propios(lugar))]
+    return hallados[0] if len(hallados) == 1 else None
+
+
+def _ubicar(respuesta: str, destino: int | None, lugares: list[str]) -> str:
+    """Lo que la persona nombra manda sobre la sugerencia del modelo."""
+    if nombrada := _nombrada(respuesta, lugares):
+        return nombrada
+    if destino is not None and 0 <= destino < len(lugares):
+        return lugares[destino]
+    return SECCION_DECLARADA
 
 
 async def redactar(
@@ -65,10 +88,13 @@ async def redactar(
     palabras_clave: list[str],
     idioma: str,
     rigor: str,
+    lugares: list[str] | None = None,
 ) -> list[Propuesta]:
     """Una llamada redacta todo; el verificador revisa cada línea por separado."""
+    lugares = lugares or []
     pedido = {
         "idioma": idioma,
+        "ubicaciones": [{"destino": i, "nombre": nombre} for i, nombre in enumerate(lugares)],
         "respuestas": [
             {"id": i, "asunto": r.asunto, "respuesta": r.texto} for i, r in enumerate(respuestas)
         ],
@@ -84,6 +110,7 @@ async def redactar(
         ),
     )
     textos = {item.id: " ".join(item.texto.split()) for item in salida.redacciones}
+    destinos = {item.id: item.destino for item in salida.redacciones}
     verificador = ChangeVerifier(llm)
     propuestas: list[Propuesta] = []
     for indice, respuesta in enumerate(respuestas):
@@ -126,5 +153,6 @@ async def redactar(
         propuestas.append(Propuesta(
             respuesta, texto, evaluacion.nivel_fidelidad,
             evaluacion.nivel_fidelidad <= maximo, evaluacion.razon,
+            _ubicar(respuesta.texto, destinos.get(indice), lugares),
         ))
     return propuestas
