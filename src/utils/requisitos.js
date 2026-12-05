@@ -5,6 +5,7 @@ export const ESTADOS_REQUISITO = {
   sin_evidencia: 'Sin evidencia',
   indeterminado: 'Indeterminado',
   con_menciones: 'Mencionado en parte',
+  declarado: 'Declarado por ti',
 };
 
 export function claveRequisito({ tipo, dimension, termino }) {

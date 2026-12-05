@@ -262,6 +262,22 @@
   resize: vertical;
 }
 
-.postulante-preguntas button {
-  justify-self: start;
+.postulante-preguntas .postulante-incluir {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+}
+
+.postulante-incluir input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: var(--accent-forest);
+}
+
+.postulante-acciones-preguntas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
 }

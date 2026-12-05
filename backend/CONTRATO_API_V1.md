@@ -470,6 +470,18 @@ añade el estado `con_menciones`. Esas menciones no dan el requisito por cumplid
 estudios sin concluir no acreditan título ni bachiller, salvo que la oferta admita
 estudiantes.
 
+## Respuestas declaradas
+
+`PUT /api/v1/adaptaciones/{id}/declaraciones` guarda respuestas sin llamar a un
+modelo ni gastar cupo. Cuerpo: `{"respuestas": [{"pregunta_id", "texto"}],
+"incluir_en_cv": false}`; un texto vacío retira la respuesta. Devuelve la
+adaptación completa, con `declaraciones_en_cv`. Los datos ya conocidos del CV se
+enmascaran y los datos personales nuevos reciben `422`. Cada requisito de la
+explicación lleva `declaracion`; en la evaluación final, un requisito sin decidir
+y respondido pasa a `declarado`, que no equivale a `cumple`. Con `incluir_en_cv`,
+la exportación añade las respuestas tal como se escribieron en la sección
+«Información adicional». Una adaptación rehecha hereda las respuestas anteriores.
+
 ## Límites por minuto
 
 Las rutas con sesión cuentan por cuenta; sin token válido, por dirección. Se

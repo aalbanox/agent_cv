@@ -63,6 +63,7 @@ export const normalizarAdaptacion = (raw) => {
     explicacion: raw.explicacion ?? null,
     preguntas: Array.isArray(raw.preguntas) ? raw.preguntas : [],
     rigor: raw.opciones?.rigor ?? 'moderado',
+    declaracionesEnCv: Boolean(raw.declaraciones_en_cv),
   };
 };
 
@@ -202,6 +203,20 @@ export const decidirCambio = async (adaptacionId, cambioId, estado) => {
   );
   return normalizarCambio(
     await leerJson(response, 'La API devolvió una decisión no válida.'),
+  );
+};
+
+export const guardarDeclaraciones = async (adaptacionId, respuestas, incluirEnCv) => {
+  const response = await apiRequest(
+    `/api/v1/adaptaciones/${encodeURIComponent(adaptacionId)}/declaraciones`,
+    {
+      method: 'PUT',
+      headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ respuestas, incluir_en_cv: incluirEnCv }),
+    },
+  );
+  return normalizarAdaptacion(
+    await leerJson(response, 'La API devolvió una adaptación no válida.'),
   );
 };
 

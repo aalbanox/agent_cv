@@ -301,8 +301,17 @@ export default function Aprobar() {
             <div className="postulante-revision">
               {!porDecidir && revisionRequisitos > 0 && pendingChangeIds.length === 0 && !isAcceptingAll
                 ? <RequisitosActualizados key={revisionRequisitos} adaptacion={adaptacion} />
-                : <DetalleRequisitos explicacion={adaptacion.explicacion} pendiente={porDecidir || revisionRequisitos > 0} />}
-              <PreguntasAdaptacion adaptacion={adaptacion} bloqueado={pendingChangeIds.length > 0 || isAcceptingAll || isExporting} />
+                : <DetalleRequisitos explicacion={adaptacion.explicacion} pendiente={porDecidir} />}
+              <PreguntasAdaptacion
+                adaptacion={adaptacion}
+                bloqueado={pendingChangeIds.length > 0 || isAcceptingAll || isExporting}
+                onGuardado={(nueva) => {
+                  setAdaptacion(nueva);
+                  setCambios(nueva.cambios);
+                  setRevisionRequisitos(0);
+                  setExportacionExitosa(false);
+                }}
+              />
             </div>
             <div className="aprobar-export-options">
               <label htmlFor="aprobar-format">Formato de descarga</label>

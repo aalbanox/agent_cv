@@ -54,6 +54,10 @@ class RuleComparator:
         r"\b(\d+)\+?\s*(?:anos?|years?)\s*"
         r"(?:(?:de|of)\s*)?experienc(?:ia|e)\b"
     )
+    _EXPERIENCIA_ANIOS = re.compile(
+        r"\bexperiencia\s+(?:(?:minima|minimo|laboral|profesional|general|comprobada|"
+        r"de|no menor|al menos)\s+){0,4}(\d+)\+?\s*(?:anos?|years?)\b"
+    )
     _CATEGORIAS_FORMACION = re.compile(
         r"\b(?:educacion|formacion|estudios|academic|education|degree)(?:\b|_)"
     )
@@ -161,7 +165,7 @@ class RuleComparator:
             return "formacion"
         if cls._nivel_explicito(termino_normalizado) is not None:
             return "nivel_experiencia"
-        if cls._ANIOS_EXPERIENCIA.search(termino_normalizado):
+        if cls._anios(termino_normalizado) is not None:
             return "nivel_experiencia"
         if cls._CATEGORIAS_NIVEL.search(categoria_normalizada):
             return "nivel_experiencia"
@@ -205,8 +209,8 @@ class RuleComparator:
         termino: str,
         evidencias: list[str],
     ) -> tuple[int | None, str | None, str | None]:
-        esperado = cls._ANIOS_EXPERIENCIA.search(cls._normalizar(termino))
-        if esperado is None:
+        anios_requeridos = cls._anios(cls._normalizar(termino))
+        if anios_requeridos is None:
             return cls._comparar_nivel(
                 termino,
                 evidencias,
@@ -214,15 +218,10 @@ class RuleComparator:
                 "experiencia",
             )
 
-        anios_requeridos = int(esperado.group(1))
         candidatos = [
-            (int(coincidencia.group(1)), texto)
+            (anios, texto)
             for texto in evidencias
-            if (
-                coincidencia := cls._ANIOS_EXPERIENCIA.search(
-                    cls._normalizar(texto)
-                )
-            )
+            if (anios := cls._anios(cls._normalizar(texto))) is not None
         ]
         if not candidatos:
             return (
@@ -236,6 +235,12 @@ class RuleComparator:
         diferencia = anios_candidato - anios_requeridos
         puntaje = 100 if diferencia >= 0 else 50 if diferencia == -1 else 0
         return puntaje, evidencia, None
+
+    @classmethod
+    def _anios(cls, texto: str) -> int | None:
+        """Años de experiencia explícitos, antes o después de la palabra."""
+        hallado = cls._ANIOS_EXPERIENCIA.search(texto) or cls._EXPERIENCIA_ANIOS.search(texto)
+        return int(hallado.group(1)) if hallado else None
 
     @classmethod
     def _mejor_evidencia(

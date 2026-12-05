@@ -14,6 +14,7 @@ TEXTOS = {
     ),
     "indeterminado": "No hay datos suficientes para decidir.",
     "con_menciones": "Tu CV menciona parte de lo pedido. No basta para darlo por cumplido.",
+    "declarado": "Lo declaraste tú. No está comprobado con el texto del CV.",
 }
 
 
@@ -28,12 +29,20 @@ def estado_de(requisito: dict) -> str:
     return "parcial" if puntaje >= 50 else "por_debajo"
 
 
-def explicar(requisitos: list[dict] | None) -> dict | None:
+def explicar(
+    requisitos: list[dict] | None,
+    declaraciones: list[str | None] | None = None,
+    *,
+    aplicar: bool = False,
+) -> dict | None:
     if requisitos is None:
         return None
     detalle = []
-    for requisito in requisitos:
+    for indice, requisito in enumerate(requisitos):
         estado = estado_de(requisito)
+        declaracion = declaraciones[indice] if declaraciones else None
+        if aplicar and declaracion and estado in {"indeterminado", "con_menciones"}:
+            estado = "declarado"
         detalle.append(
             {
                 "tipo": requisito.get("tipo"),
@@ -42,6 +51,7 @@ def explicar(requisitos: list[dict] | None) -> dict | None:
                 "estado": estado,
                 "evidencia": requisito.get("evidencia_cv"),
                 "explicacion": TEXTOS[estado],
+                "declaracion": declaracion,
                 "terminos_hallados": requisito.get("terminos_hallados", []),
                 "terminos_sin_mencion": requisito.get("terminos_sin_mencion", []),
             }

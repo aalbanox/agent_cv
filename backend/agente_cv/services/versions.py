@@ -7,6 +7,7 @@ from agente_cv.ports.repository import RepositoryPort
 from agente_cv.schemas.analysis import CVAnalizado, OfertaAnalizada, SeccionCV
 from agente_cv.schemas.comparison import ComparacionInput, ResultadoComparacion
 from agente_cv.services.comparator import RuleComparator
+from agente_cv.services.declaraciones import anexo
 
 ESTADOS_FINALES = {"aprobado", "rechazado", "bloqueado"}
 
@@ -72,7 +73,7 @@ def sincronizar_version(
     opciones = adaptacion.opciones or {}
     contenido = apply_approved(
         cv.texto_enmascarado, cambios, rigor=opciones.get("rigor", "moderado")
-    )
+    ) + anexo(repo, adaptacion)
     versiones = sorted(
         repo.list(m.VersionCV, adaptacion_id=adaptacion.id), key=lambda v: v.numero
     )

@@ -38,6 +38,9 @@ export default function DetalleRequisitos({ explicacion, pendiente, actualizando
                 <EstadoRequisito titulo="Antes" requisito={antes} sinResultado="Sin registro" />
                 <EstadoRequisito titulo="Después" requisito={despues} sinResultado={pendiente || actualizando ? 'Pendiente' : 'Sin registro'} />
               </div>
+              {(despues?.declaracion || antes?.declaracion) && (
+                <p><strong>Declarado por ti:</strong> {despues?.declaracion || antes.declaracion}</p>
+              )}
             </li>
           ))}
         </ul>

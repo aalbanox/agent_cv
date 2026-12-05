@@ -30,6 +30,7 @@ from agente_cv.schemas.options import EnfasisCV, NivelPuesto, OpcionesAdaptacion
 from agente_cv.schemas.rewriting import LongitudCV, RespuestaAclaratoria
 from agente_cv.services import ejecuciones, traza
 from agente_cv.services.aportes import AporteConDatosPersonales, preparar_aporte
+from agente_cv.services.declaraciones import declaracion_de, declaradas
 from agente_cv.services.explicacion import ESTADO_PUNTAJE, explicar
 from agente_cv.services.generacion import reservar_o_rechazar
 from agente_cv.services.guia_carrera import construir_guia
@@ -62,6 +63,17 @@ class RespuestaPregunta(BaseModel):
 
 class SolicitudRespuestas(BaseModel):
     respuestas: list[RespuestaPregunta] = Field(..., min_length=1, max_length=20)
+
+
+class Declaracion(BaseModel):
+    pregunta_id: str
+    # Vacío retira la respuesta.
+    texto: str = Field("", max_length=2000)
+
+
+class SolicitudDeclaraciones(BaseModel):
+    respuestas: list[Declaracion] = Field(..., max_length=100)
+    incluir_en_cv: bool = False
 
 
 def _restaurar_valores(value: Any, masker: MaskerPort, mapa: dict[str, str]) -> Any:
@@ -253,9 +265,23 @@ def _adaptation_response(
         if recalculated is not None:
             final = [r.model_dump(mode="json") for r in recalculated.requisitos_evaluados]
     mapa = _mapa_cv(cv, cipher)
-    explanation = {"inicial": explicar(initial), "final": explicar(final)}
+    respuestas = declaradas(repo, adaptation)
+
+    def con_declaraciones(requisitos, *, aplicar):
+        # La evaluación inicial es la referencia: sus preguntas son las respondidas.
+        if requisitos is None:
+            return None
+        por_termino = {r["termino"]: declaracion_de(r, respuestas) for r in initial or []}
+        return explicar(
+            requisitos, [por_termino.get(r["termino"]) for r in requisitos], aplicar=aplicar
+        )
+
+    explanation = {
+        "inicial": con_declaraciones(initial, aplicar=False),
+        "final": con_declaraciones(final, aplicar=True),
+    }
     questions = [
-        {"id": q.id, "texto": q.texto, "respuesta": q.respuesta}
+        {"id": q.id, "texto": q.texto, "respuesta": respuestas.get(q.texto)}
         for q in repo.list(m.Pregunta, adaptacion_id=adaptation.id)
     ]
 
@@ -276,6 +302,7 @@ def _adaptation_response(
         "resultado": result,
         "explicacion": _restaurar_valores(explanation, masker, mapa),
         "preguntas": _restaurar_valores(questions, masker, mapa),
+        "declaraciones_en_cv": bool((adaptation.opciones or {}).get("declaraciones_en_cv")),
         "puntaje": ESTADO_PUNTAJE,
     }
 
@@ -564,6 +591,52 @@ async def responder_preguntas(
         opciones=options, extras=extras, respuestas=answers, guia=guide,
         ejecucion=execution, masker=masker, cipher=cipher, pipeline=pipeline,
     )
+
+
+@router.put("/{adaptacion_id}/declaraciones")
+def guardar_declaraciones(
+    adaptacion_id: str,
+    request: SolicitudDeclaraciones,
+    _: None = Depends(verify_read_rate_limit),
+    repo: SQLRepository = Depends(get_repo),
+    cipher: Fernet = Depends(get_cipher),
+    masker: MaskerPort = Depends(get_masker),
+) -> dict:
+    """Guarda lo que la persona declara. No llama a un modelo ni gasta cupo."""
+    adaptation = repo.get(m.Adaptacion, adaptacion_id)
+    if adaptation is None:
+        raise HTTPException(404, "Adaptación no encontrada.")
+    cv = repo.get(m.CV, adaptation.cv_id)
+    if cv is None:
+        raise HTTPException(404, "Adaptación no encontrada.")
+    questions = {q.id: q for q in repo.list(m.Pregunta, adaptacion_id=adaptacion_id)}
+    mapa = _mapa_cv(cv, cipher)
+    textos: list[tuple[m.Pregunta, str]] = []
+    for item in request.respuestas:
+        question = questions.get(item.pregunta_id)
+        if question is None:
+            raise HTTPException(404, "Pregunta no encontrada.")
+        try:
+            text = preparar_aporte(item.texto, mapa, masker) if item.texto.strip() else ""
+        except AporteConDatosPersonales:
+            raise HTTPException(422, "Quita los datos de contacto o identificación de la respuesta.") from None
+        textos.append((question, text))
+    try:
+        for question, text in textos:
+            question.respuesta = text
+        adaptation.opciones = {**(adaptation.opciones or {}), "declaraciones_en_cv": request.incluir_en_cv}
+        repo.session.flush()
+        if adaptation.estado == "lista":
+            sincronizar_version(repo, adaptation)
+        repo.session.commit()
+    except ValueError as exc:
+        repo.session.rollback()
+        raise HTTPException(409, str(exc)) from None
+    except SQLAlchemyError as exc:
+        logger.error("No se pudieron guardar las respuestas: %s", type(exc).__name__)
+        repo.session.rollback()
+        raise HTTPException(503, "No se pudieron guardar las respuestas.") from None
+    return _adaptation_response(repo, adaptation, cipher, masker)
 
 
 @router.get("/{adaptacion_id}")
