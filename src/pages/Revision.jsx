@@ -15,7 +15,7 @@ export function PanelRevision({ adaptacionId }) {
       .catch(e => { if (!controller.signal.aborted) setError(e.message); });
     return () => controller.abort();
   }, [adaptacionId, intento]);
-  return <section className="catalogo-panel"><h2>Revisión del CV</h2>
+  return <section className="catalogo-panel"><h2>Resultado</h2>
     {error && <p role="alert" className="catalogo-error">{error}</p>}
     {!datos && !error && <p role="status">Cargando revisión...</p>}
     {datos && <><p>{datos.origen === 'decidido' ? 'CV con los cambios aprobados.' : 'CV original (todavía no se revisa el texto propuesto).'} No se modifica ningún dato.</p>
