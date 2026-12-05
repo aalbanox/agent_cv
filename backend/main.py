@@ -19,6 +19,7 @@ from agente_cv.api.carreras import router as carreras_router
 from agente_cv.api.plantillas import router as plantillas_router
 from agente_cv.api.biblioteca import router as biblioteca_router
 from agente_cv.api.revision import router as revision_router
+from agente_cv.api.ofertas import router as ofertas_router
 
 
 def _parse_allowed_origins() -> list[str]:
@@ -53,6 +54,7 @@ app.include_router(carreras_router)
 app.include_router(plantillas_router)
 app.include_router(biblioteca_router)
 app.include_router(revision_router)
+app.include_router(ofertas_router)
 
 if __name__ == "__main__":
     import uvicorn

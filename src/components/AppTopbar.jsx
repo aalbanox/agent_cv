@@ -30,11 +30,16 @@ function MenuPostulante({ usuario, uso, cerrarMenu, salir }) {
         <div className="app-nav-group">
           <span>Postulaciones</span>
           <NavLink to="/subir-cv" onClick={cerrarMenu}><Icon name="briefcase" />Adaptar CV</NavLink>
+          <NavLink to="/ofertas" onClick={cerrarMenu}><Icon name="file" />Ofertas</NavLink>
           <NavLink to="/historial" onClick={cerrarMenu}><Icon name="history" />Historial</NavLink>
+          <NavLink to="/biblioteca" onClick={cerrarMenu}><Icon name="book" />Biblioteca</NavLink>
         </div>
         <div className="app-nav-group">
           <span>Cuenta</span>
           <NavLink to="/mis-datos" onClick={cerrarMenu}><Icon name="shield" />Mis datos</NavLink>
+          {usuario.rol === 'administrador' && (
+            <NavLink to="/admin/catalogo" onClick={cerrarMenu}><Icon name="lock" />Catálogo y plantillas</NavLink>
+          )}
         </div>
       </nav>
       <div className="app-sidebar-footer">

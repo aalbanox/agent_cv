@@ -356,8 +356,11 @@
 }
 
 .aprobar-next {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px 20px;
   margin: 14px 0 0;
-  text-align: right;
 }
 
 .aprobar-next a {
@@ -394,6 +397,7 @@
 .aprobar-export-options {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
   margin-top: 20px;
@@ -402,7 +406,8 @@
 }
 
 .aprobar-export-options select {
-  min-height: 40px;
+  max-width: 100%;
+  min-height: 44px;
   padding: 0 34px 0 12px;
   border: 1px solid var(--border-strong);
   border-radius: 8px;
@@ -443,7 +448,7 @@
 }
 
 .aprobar-feedback button {
-  min-height: 40px;
+  min-height: 44px;
   margin-top: 10px;
   padding: 0 12px;
   border: 1px solid var(--border-strong);
@@ -502,6 +507,7 @@
   }
 
   .aprobar-export-options select {
+  max-width: 100%;
     width: 100%;
   }
 

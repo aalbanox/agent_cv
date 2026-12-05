@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { consultarRevision } from '../services/revisionService';
+import AppTopbar from '../components/AppTopbar';
 import './Catalogo.css';
 import './Biblioteca.css';
 
@@ -26,5 +27,5 @@ export function PanelRevision({ adaptacionId }) {
 }
 export default function Revision() {
   const { adaptacionId } = useParams();
-  return <main className="catalogo-main revision-main"><Link to="/aprobar">Volver a aprobación</Link><h1>Revisión del CV</h1><PanelRevision key={adaptacionId} adaptacionId={adaptacionId} /></main>;
+  return <><AppTopbar /><main className="catalogo-main revision-main"><Link to="/aprobar" state={{ adaptacionId }}>Volver a aprobación</Link><h1>Revisión del CV</h1><PanelRevision key={adaptacionId} adaptacionId={adaptacionId} /></main></>;
 }

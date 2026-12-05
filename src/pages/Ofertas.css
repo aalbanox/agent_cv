@@ -1,0 +1,59 @@
+.ofertas-etiqueta {
+  display: block;
+  margin: 14px 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ofertas-campo {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: 12px;
+  padding: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg-white);
+  color: var(--ink-primary);
+  font: inherit;
+  /* 16px evita el zoom automático de iOS al enfocar. */
+  font-size: 16px;
+}
+
+.ofertas-campo--largo {
+  min-height: 140px;
+  resize: vertical;
+}
+
+.ofertas-campo:focus-visible,
+.ofertas-marca input:focus-visible,
+.ofertas-detalle summary:focus-visible {
+  outline: 2px solid var(--accent-forest);
+  outline-offset: 2px;
+}
+
+.ofertas-marca {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ofertas-marca input {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.ofertas-detalle summary {
+  min-height: 44px;
+  padding-block: 10px;
+  cursor: pointer;
+}
+
+.ofertas-evidencia {
+  display: block;
+  color: var(--ink-secondary);
+}

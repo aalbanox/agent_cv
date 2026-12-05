@@ -5,6 +5,7 @@ import {
   decidirCambio,
   exportarAdaptacion,
 } from '../services/cvService';
+import { listarPlantillas } from '../services/catalogoService';
 import { guardarDescarga } from '../utils/guardarDescarga';
 import AppTopbar from '../components/AppTopbar';
 import DetalleRequisitos from '../components/DetalleRequisitos';
@@ -52,8 +53,17 @@ export default function Aprobar() {
   const [revisionRequisitos, setRevisionRequisitos] = useState(0);
   const [formato, setFormato] = useState('pdf');
   const [isExporting, setIsExporting] = useState(false);
+  const [plantillas, setPlantillas] = useState([]);
+  const [plantillaId, setPlantillaId] = useState('');
   const [errorExportacion, setErrorExportacion] = useState('');
   const [exportacionExitosa, setExportacionExitosa] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    // Sin catálogo disponible se exporta con la plantilla clásica.
+    listarPlantillas(undefined, controller.signal).then(setPlantillas).catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     if (!adaptacionId) {
@@ -143,7 +153,7 @@ export default function Aprobar() {
     setIsExporting(true);
 
     try {
-      const { blob, nombreArchivo } = await exportarAdaptacion(adaptacionId, formato);
+      const { blob, nombreArchivo } = await exportarAdaptacion(adaptacionId, formato, plantillaId);
       guardarDescarga(blob, cleanFilename(nombreArchivo, formato));
       setExportacionExitosa(true);
     } catch (error) {
@@ -305,6 +315,16 @@ export default function Aprobar() {
                 <option value="pdf">PDF</option>
                 <option value="docx">Word (DOCX)</option>
               </select>
+              {plantillas.length > 0 && (
+                <>
+                  <label htmlFor="aprobar-plantilla">Plantilla</label>
+                  <select id="aprobar-plantilla" value={plantillaId} disabled={isExporting}
+                    onChange={(event) => setPlantillaId(event.target.value)}>
+                    <option value="">Clásica</option>
+                    {plantillas.map((p) => <option key={p.id} value={p.id}>{p.nombre} ({p.carrera})</option>)}
+                  </select>
+                </>
+              )}
             </div>
 
             <p className="aprobar-export-hint" id="aprobar-export-hint">
@@ -318,6 +338,9 @@ export default function Aprobar() {
             <p className="aprobar-next">
               <Link to="/preparacion" state={{ adaptacionId }}>
                 Preparar carta y entrevista
+              </Link>
+              <Link to={`/adaptaciones/${encodeURIComponent(adaptacionId)}/revision`}>
+                Revisar formato del CV
               </Link>
             </p>
 

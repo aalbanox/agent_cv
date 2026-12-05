@@ -85,7 +85,8 @@ class RuleComparator:
                 )
             else:
                 evidencia = self._buscar_evidencia(requisito.termino, textos_cv)
-                puntaje = 100 if evidencia is not None else 0
+                # Sin mención en el CV no se afirma incumplimiento (D2).
+                puntaje = 100 if evidencia is not None else None
                 pregunta = None
 
             evaluado = RequisitoEvaluado(
@@ -100,7 +101,7 @@ class RuleComparator:
 
             if pregunta:
                 preguntas.append(pregunta)
-            elif puntaje is not None and puntaje < 100:
+            if not pregunta and puntaje != 100:
                 brechas.append(
                     BrechaDetectada(
                         requisito_faltante=requisito.termino,

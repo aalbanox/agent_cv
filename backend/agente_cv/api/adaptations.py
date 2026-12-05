@@ -12,7 +12,7 @@ from typing import Literal
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -24,6 +24,7 @@ from agente_cv.api.routes import _sse_event, get_ahora, get_pipeline, verify_rat
 from agente_cv.db import models as m
 from agente_cv.export_service import ExportService
 from agente_cv.ports.masker import MaskerPort
+from agente_cv.schemas.analysis import CVAnalizado, OfertaAnalizada
 from agente_cv.schemas.options import EnfasisCV, NivelPuesto, OpcionesAdaptacion, TonoCV
 from agente_cv.schemas.rewriting import LongitudCV, RespuestaAclaratoria
 from agente_cv.services import ejecuciones, traza
@@ -74,6 +75,7 @@ def _restaurar_valores(value, masker: MaskerPort, mapa: dict[str, str]):
 
 def _ocultar_puntajes(result: dict) -> dict:
     result.pop("puntaje_inicial", None)
+    result.pop("analisis_enmascarado", None)
     comparison = result.get("comparacion_inicial")
     if isinstance(comparison, dict):
         comparison.pop("puntaje_inicial", None)
@@ -97,6 +99,27 @@ def _mapa_cv(cv: m.CV, cipher: Fernet) -> dict[str, str]:
         logger.error("El mapa cifrado de un CV tiene un formato inválido.")
         raise HTTPException(503, "No se pudo proteger o restaurar el perfil.")
     return value
+
+
+def _analisis_previo(repo: SQLRepository, cv_id: str, oferta_texto: str):
+    """Reutiliza el análisis del mismo CV y oferta para repetir el resultado (D3)."""
+    filas = repo.session.scalars(
+        select(m.Adaptacion)
+        .join(m.Oferta, m.Oferta.id == m.Adaptacion.oferta_id)
+        .where(m.Adaptacion.usuario_id == repo.usuario_id, m.Adaptacion.cv_id == cv_id,
+               m.Oferta.texto == oferta_texto)
+        .order_by(m.Adaptacion.fecha.desc())
+    )
+    for fila in filas:
+        guardado = (fila.resultado_json or {}).get("analisis_enmascarado")
+        if not guardado:
+            continue
+        try:
+            return (OfertaAnalizada.model_validate(guardado["oferta"]),
+                    CVAnalizado.model_validate(guardado["cv"]))
+        except (KeyError, ValidationError):
+            continue
+    return None
 
 
 def _oferta_del_usuario(repo: SQLRepository, texto: str, result: ResultadoPipelineAdaptacion) -> m.Oferta:
@@ -291,6 +314,7 @@ def _transmitir(
     execution_id, trace_id = ejecucion.id, ejecucion.trace_id
     mapa = _mapa_cv(cv, cipher)
     cv_text = cv.texto_enmascarado
+    previo = None if cv_es_nuevo else _analisis_previo(repo, cv.id, offer_text)
 
     async def stream() -> AsyncGenerator[str, None]:
         queue: asyncio.Queue[dict | None] = asyncio.Queue()
@@ -325,6 +349,7 @@ def _transmitir(
                             opciones=opciones,
                             respuestas=respuestas,
                             guia_carrera=guia,
+                            **({"analisis_previo": previo} if previo else {}),
                         ),
                         timeout=_tope_total(pipeline),
                     )

@@ -197,7 +197,7 @@ export const decidirCambio = async (adaptacionId, cambioId, estado) => {
   );
 };
 
-export const exportarAdaptacion = async (adaptacionId, formato) => {
+export const exportarAdaptacion = async (adaptacionId, formato, plantillaId) => {
   if (!['pdf', 'docx'].includes(formato)) {
     throw new Error('Selecciona PDF o DOCX para exportar.');
   }
@@ -212,6 +212,7 @@ export const exportarAdaptacion = async (adaptacionId, formato) => {
       body: JSON.stringify({
         formato,
         plantilla: 'clasica',
+        ...(plantillaId ? { plantilla_id: plantillaId } : {}),
       }),
     },
   );

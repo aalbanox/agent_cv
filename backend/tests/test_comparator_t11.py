@@ -53,11 +53,12 @@ class TestRuleComparator(unittest.TestCase):
 
         self.assertEqual(len(resultado.requisitos_evaluados), 3)
         self.assertTrue(resultado.requisitos_evaluados[0].cumple)
-        self.assertFalse(resultado.requisitos_evaluados[1].cumple)
+        # Sin mención de SQL no se afirma incumplimiento (D2).
+        self.assertIsNone(resultado.requisitos_evaluados[1].cumple)
         self.assertTrue(resultado.requisitos_evaluados[2].cumple)
         self.assertEqual(len(resultado.brechas), 1)
         self.assertEqual(resultado.brechas[0].requisito_faltante, "SQL")
-        self.assertEqual(resultado.puntaje_inicial, 65)
+        self.assertIsNone(resultado.puntaje_inicial)
 
     def test_comparacion_no_distingue_mayusculas_ni_tildes(self):
         cv = CVAnalizado(

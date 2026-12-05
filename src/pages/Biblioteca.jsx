@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { listarCV, generarPrevia, publicarEjemplo } from '../services/bibliotecaService';
 import { listarCarreras } from '../services/catalogoService';
+import AppTopbar from '../components/AppTopbar';
 import './Catalogo.css';
 import './Biblioteca.css';
 
@@ -31,7 +32,7 @@ export default function Biblioteca() {
     try { await publicarEjemplo({ previa_id: previa.previa_id, acepto: true }); invalidar(); setTerminos(''); setMensaje('Ejemplo anonimizado publicado.'); }
     catch (e) { setError(e.message); } finally { setOcupado(false); }
   }
-  return <main className="catalogo-main biblioteca-main">
+  return <><AppTopbar /><main className="catalogo-main biblioteca-main">
     <Link to="/subir-cv">Volver al inicio</Link><h1>Biblioteca de ejemplos</h1>
     <p>Comparte un ejemplo de CV sin información personal. La guía solo usa nombres de sección y catálogo.</p>
     <section className="catalogo-panel">
@@ -52,5 +53,5 @@ export default function Biblioteca() {
       <label className="catalogo-check"><input type="checkbox" checked={acepto} disabled={ocupado} onChange={e => setAcepto(e.target.checked)} /> He revisado todo el texto y acepto que no se puede retirar.</label>
       <div className="catalogo-acciones"><button type="button" disabled={!acepto || ocupado} onClick={publicar}>Publicar ejemplo</button><button type="button" disabled={ocupado} onClick={invalidar}>Cancelar</button></div>
     </section>}
-  </main>;
+  </main></>;
 }

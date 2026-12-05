@@ -12,6 +12,7 @@ import MisDatos from "./pages/MisDatos";
 import Catalogo from "./pages/Catalogo";
 import Biblioteca from "./pages/Biblioteca";
 import Revision from "./pages/Revision";
+import Ofertas from "./pages/Ofertas";
 
 import RutaProtegida from "./components/RutaProtegida";
 
@@ -91,6 +92,7 @@ export default function App() {
           }
         />
 
+        <Route path="/ofertas" element={<RutaProtegida><Ofertas /></RutaProtegida>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

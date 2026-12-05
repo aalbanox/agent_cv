@@ -57,6 +57,8 @@ class ResultadoPipelineAdaptacion(BaseModel):
     total_propuestos: int = 0
     total_bloqueados: int = 0
     total_reintentos: int = 0
+    # Solo para reutilizar el análisis (D3); no se entrega al cliente.
+    analisis_enmascarado: dict | None = None
 
 
 class AdaptationPipelineService:
@@ -129,6 +131,7 @@ class AdaptationPipelineService:
         opciones: OpcionesAdaptacion | None = None,
         respuestas: list[RespuestaAclaratoria] | None = None,
         guia_carrera: str = "",
+        analisis_previo: tuple[OfertaAnalizada, CVAnalizado] | None = None,
     ) -> ResultadoPipelineAdaptacion:
         """Análisis en paralelo; reescritura y verificación en secuencia (RN10)."""
         opciones = opciones or OpcionesAdaptacion(rigor=rigor, idioma=idioma)
@@ -142,19 +145,22 @@ class AdaptationPipelineService:
                 await on_progress(etapa, mensaje)
 
         await avisar("analizando", "Analizando oferta laboral y estructura del CV...")
-        analisis = await coordinacion.en_paralelo(
-            {
-                "analizador_oferta": partial(
-                    self.offer_analyzer.analyze, OfertaInput(texto=oferta_enmascarada)
-                ),
-                "analizador_cv": partial(
-                    self.cv_analyzer.analyze,
-                    CVAnalisisInput(texto_enmascarado=cv_enmascarado),
-                ),
-            }
-        )
-        oferta_analizada = analisis["analizador_oferta"]
-        cv_analizado = analisis["analizador_cv"]
+        if analisis_previo is not None:
+            oferta_analizada, cv_analizado = analisis_previo
+        else:
+            analisis = await coordinacion.en_paralelo(
+                {
+                    "analizador_oferta": partial(
+                        self.offer_analyzer.analyze, OfertaInput(texto=oferta_enmascarada)
+                    ),
+                    "analizador_cv": partial(
+                        self.cv_analyzer.analyze,
+                        CVAnalisisInput(texto_enmascarado=cv_enmascarado),
+                    ),
+                }
+            )
+            oferta_analizada = analisis["analizador_oferta"]
+            cv_analizado = analisis["analizador_cv"]
         comparacion = self.comparator.compare(
             ComparacionInput(cv=cv_analizado, oferta=oferta_analizada)
         )
@@ -195,7 +201,12 @@ class AdaptationPipelineService:
             verificacion,
             comparacion,
         )
-        return self._restore_result(resultado, {**enmascarado.mapa, **mapa_oferta})
+        restaurado = self._restore_result(resultado, {**enmascarado.mapa, **mapa_oferta})
+        restaurado.analisis_enmascarado = {
+            "oferta": oferta_analizada.model_dump(mode="json"),
+            "cv": cv_analizado.model_dump(mode="json"),
+        }
+        return restaurado
 
     async def _reescribir(self, coordinacion: Coordinacion, entrada: ReescrituraInput):
         propuestas = []
