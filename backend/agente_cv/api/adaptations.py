@@ -7,7 +7,7 @@ import os
 import time
 from collections.abc import AsyncGenerator
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -63,7 +63,7 @@ class SolicitudRespuestas(BaseModel):
     respuestas: list[RespuestaPregunta] = Field(..., min_length=1, max_length=20)
 
 
-def _restaurar_valores(value, masker: MaskerPort, mapa: dict[str, str]):
+def _restaurar_valores(value: Any, masker: MaskerPort, mapa: dict[str, str]) -> Any:
     if isinstance(value, str):
         return masker.restore(value, mapa)
     if isinstance(value, list):

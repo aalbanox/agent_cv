@@ -154,7 +154,7 @@ def consultar_version(
     cipher: Fernet = Depends(get_cipher),
     masker: MaskerPort = Depends(get_masker),
 ) -> dict:
-    version, _, mapa = _version_con_mapa(repo, cipher, version_id, adaptacion_id)
+    version, _adaptacion, mapa = _version_con_mapa(repo, cipher, version_id, adaptacion_id)
     response.headers["Cache-Control"] = "private, no-store"
     return {**_resumen_version(version), "contenido": masker.restore(version.contenido, mapa)}
 
@@ -169,7 +169,7 @@ def descargar_version(
     cipher: Fernet = Depends(get_cipher),
     masker: MaskerPort = Depends(get_masker),
 ) -> Response:
-    version, _, mapa = _version_con_mapa(repo, cipher, version_id, adaptacion_id)
+    version, _adaptacion, mapa = _version_con_mapa(repo, cipher, version_id, adaptacion_id)
     plantilla = repo.get_template(version.plantilla_id) if version.plantilla_id else None
     orden = list(plantilla.orden_secciones or []) if plantilla else []
     texto = reordenar_secciones(version.contenido, orden)

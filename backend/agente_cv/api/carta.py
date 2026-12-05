@@ -100,6 +100,8 @@ async def crear_carta(
     if not fuentes.decidida:
         raise HTTPException(409, "Decide todos los cambios antes de pedir la carta.")
     cv = repo.get(m.CV, adaptacion.cv_id)
+    if cv is None:
+        raise HTTPException(404, "Adaptación no encontrada.")
     mapa = {**_mapa_cv(cv, cipher), **fuentes.mapa_oferta}
     datos: dict = {}
 
@@ -147,7 +149,7 @@ def consultar_carta(
     masker: MaskerPort = Depends(get_masker),
     cipher: Fernet = Depends(get_cipher),
 ) -> dict:
-    _, fuentes = cargar_fuentes(repo, adaptacion_id, masker)
+    _adaptacion, fuentes = cargar_fuentes(repo, adaptacion_id, masker)
     carta = _existente(repo, adaptacion_id)
     return _respuesta(adaptacion_id, _descifrar(cipher, carta), carta.idioma, fuentes)
 
@@ -162,7 +164,7 @@ def editar_carta(
     cipher: Fernet = Depends(get_cipher),
 ) -> dict:
     """La edición manual queda marcada: el verificador no revisó ese texto."""
-    _, fuentes = cargar_fuentes(repo, adaptacion_id, masker)
+    _adaptacion, fuentes = cargar_fuentes(repo, adaptacion_id, masker)
     carta = _existente(repo, adaptacion_id)
     texto = edicion.texto.strip()
     if not texto:

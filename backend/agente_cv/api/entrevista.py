@@ -95,7 +95,7 @@ async def practicar_entrevista(
                     )
                 )
 
-        (_, descartadas), trace_id = await ejecutar_generacion(
+        (_preguntas, descartadas), trace_id = await ejecutar_generacion(
             repo,
             tipo="entrevista",
             adaptacion_id=adaptacion_id,
@@ -150,7 +150,7 @@ async def practicar_entrevista(
         actual.respuestas = respuestas
         actual.retroalimentacion = {"comentarios": comentarios, "descartados": descartados}
 
-    _, trace_id = await ejecutar_generacion(
+    _resultado, trace_id = await ejecutar_generacion(
         repo,
         tipo="entrevista",
         adaptacion_id=adaptacion_id,
