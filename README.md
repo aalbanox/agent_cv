@@ -106,10 +106,12 @@ original y del mapa reversible cifrados con Fernet. La ruta de análisis puede u
 el texto enmascarado; la restauración del mapa se reserva para exportación.
 
 T05 conecta autenticación con JWT y protege `/api/adaptar`, las rutas T08 y el
-flujo T14. `RegexMasker` está conectado, pero sus patrones son una protección
-parcial, no una garantía de anonimización. El frontend envía el archivo y la
-oferta al flujo persistido y presenta el progreso, la revisión y la exportación;
-la integración con el servidor real aún requiere una prueba conjunta.
+flujo T14. Al cargar un CV se ocultan el nombre y el correo de la cuenta, y
+`RegexMasker` reconoce correos, teléfonos, documentos, direcciones etiquetadas,
+fechas de nacimiento y enlaces personales. Es una protección parcial, no una
+garantía de anonimización, y los CV cargados antes conservan su enmascarado. El
+frontend envía el archivo y la oferta al flujo persistido y presenta el
+progreso, la revisión y la exportación.
 
 No se ha verificado PostgreSQL en vivo, Neon, Render ni Cloudflare Pages. La
 migración `0002` cifra archivos originales existentes y requiere `CV_MASK_KEY`
@@ -191,18 +193,22 @@ python main.py
 La API escucha por defecto en `http://127.0.0.1:8000`. Si no hay proveedor LLM
 configurado, las llamadas a `/api/adaptar` no podrán generar resultados.
 
-El registro requiere una invitación. En una instalación local nueva, una
-persona debe registrarse primero con una invitación válida. Para habilitar la
-administración inicial, promueve esa cuenta localmente:
+El registro requiere una invitación. En una instalación nueva:
 
 ```powershell
-python bootstrap_admin.py persona@example.com
+python bootstrap_admin.py --invitacion        # código de un uso, válido 7 días
+# registra tu cuenta en la aplicación con ese código
+python bootstrap_admin.py persona@example.com # la convierte en administradora
 ```
 
-Confirma escribiendo el correo exacto cuando se solicite. Este comando solo
-funciona con SQLite local y solo promueve al primer administrador. Luego podrá
-crear y revocar invitaciones desde `http://127.0.0.1:8000/docs`, en las rutas
-`/admin/invitaciones`.
+Confirma escribiendo el correo exacto cuando se solicite. Sirve con SQLite y con
+PostgreSQL, y ambos pasos se rechazan cuando ya existe un administrador. Con
+Compose se ejecuta dentro del contenedor:
+`docker compose exec api python bootstrap_admin.py --invitacion`. Las siguientes
+invitaciones se gestionan en la pantalla `/admin`.
+
+Si la API queda detrás de un proxy, define `FORWARDED_ALLOW_IPS` con la dirección
+de ese proxy para que los límites por dirección vean la de cada cliente.
 
 ### PostgreSQL local con Docker Compose
 
@@ -352,7 +358,7 @@ Nuñez (carreras, plantillas, biblioteca y revisión). Las tareas de Cruz (ofert
 enlaces y ranking) y de Centeno (administración, métricas, registros y avisos de
 reintento) se completaron en `Valencia`. No hay migraciones nuevas.
 
-Verificado: 261 pruebas backend, 5 pruebas de frontend, lint, build y un recorrido
+Verificado ese día antes de la auditoría: 261 pruebas backend, 5 pruebas de frontend, lint, build y un recorrido
 en Chromium con SQLite temporal y LLM simulado por ofertas, historial, mis datos,
 administración, catálogo, biblioteca, revisión y descarga con plantilla, sin
 desbordes a 320, 390 y 1280 px. La lectura de enlaces no se probó contra sitios
@@ -368,6 +374,12 @@ python -m coverage report
 
 El puntaje ATS sigue oculto. La biblioteca elimina datos por reglas y puede dejar
 identificadores; la revisión de CV no usa diccionario.
+
+## Auditoría y correcciones del 04/12/2026
+
+La [auditoría completa](AUDITORIA_COMPLETA_2026-12-04.md) y la
+[auditoría de interfaz](anti-slop/audit-003-2026-12-04.md) indican qué se
+corrigió y qué queda pendiente. La dirección visual está en [DESIGN.md](DESIGN.md).
 
 ## Pruebas y verificaciones
 
@@ -387,7 +399,7 @@ npm run build
 npm run lint
 ```
 
-La suite local pasa 261 pruebas en Python 3.14;
+La suite local pasa 289 pruebas en Python 3.14;
 `docker compose config --quiet` validó la configuración Compose en una
 actualización anterior.
 El lint y el build frontend pasan. La rama de Albano registra un recorrido en
@@ -412,8 +424,8 @@ estabilidad general, PostgreSQL ni despliegue. Python 3.12 sigue pendiente.
   rama de Albano registra la prueba local con FastAPI, SQLite y un proveedor
   real. La recuperación de contraseña aún no está implementada.
 - **Administración local:** las rutas de invitaciones requieren rol administrador.
-  `backend/bootstrap_admin.py` permite promover la primera cuenta registrada de
-  SQLite a administrador. La pantalla `/admin` reúne métricas, registros,
+  `backend/bootstrap_admin.py` crea la primera invitación y promueve al primer
+  administrador. La pantalla `/admin` reúne métricas, registros,
   invitaciones, carreras y plantillas.
 - **T08 integrado desde Nuñez:** incluye carga, listado, consulta y borrado de CV,
   parser PDF/DOCX, `RegexMasker` y cifrado de originales y mapa reversible. Las

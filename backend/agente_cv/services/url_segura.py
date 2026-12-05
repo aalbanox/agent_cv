@@ -96,12 +96,15 @@ def abrir(ip: str, esquema: str, host: str, puerto: int, ruta: str, limite: floa
     espera = max(0.1, limite - time.monotonic())
     conexion = _Conexion(ip, host, puerto, esquema == "https", espera)
 
+    enchufe: list[socket.socket] = []
+
     def cortar():
-        if conexion.sock is not None:
-            try:
-                conexion.sock.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
+        for abierto in enchufe or [conexion.sock]:
+            if abierto is not None:
+                try:
+                    abierto.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
 
     # Un servidor que gotea bytes no debe superar el tiempo total.
     vigia = threading.Timer(espera, cortar)
@@ -117,6 +120,7 @@ def abrir(ip: str, esquema: str, host: str, puerto: int, ruta: str, limite: floa
             "User-Agent": "AgenteCV/1.0", "Accept": "text/html,text/plain",
             "Accept-Encoding": "identity", "Connection": "close",
         })
+        enchufe.append(conexion.sock)
         respuesta = conexion.getresponse()
     except BaseException:
         cerrar()

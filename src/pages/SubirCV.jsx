@@ -83,7 +83,7 @@ export default function SubirCV() {
           <span><Icon name="shield" /></span>
           <div>
             <strong>Privacidad por diseño</strong>
-            <p>Los datos personales que se detectan en el CV se enmascaran antes del análisis.</p>
+            <p>Antes del análisis se ocultan el nombre de tu cuenta y los datos de contacto reconocidos. La detección no es completa.</p>
           </div>
         </div>
 

@@ -21,7 +21,7 @@ function MenuPostulante({ usuario, uso, cerrarMenu, salir }) {
     <>
       <div className="app-sidebar-heading">
         <Link to="/subir-cv" className="app-brand" onClick={cerrarMenu} aria-label="AgenteCV, inicio">
-          <span className="app-brand-mark"><Icon name="spark" /></span>
+          <span className="app-brand-mark"><Icon name="file" /></span>
           <span>Agente<strong>CV</strong></span>
         </Link>
         {cerrarMenu && <button type="button" className="app-icon-button" onClick={cerrarMenu} aria-label="Cerrar menú"><Icon name="close" /></button>}
@@ -84,7 +84,7 @@ export default function AppTopbar() {
         </button>
         <div className="app-operacion" role="status">
           <span className={`app-indicador${activo ? ' app-indicador--activo' : ''}`} aria-hidden="true" />
-          {estado.cargando ? 'Comprobando conexión…' : activo ? 'Backend activo' : 'Backend sin conexión'}
+          {estado.cargando ? 'Comprobando conexión…' : activo ? 'Servicio disponible' : 'Sin conexión con el servicio'}
         </div>
         <Link to="/privacidad" state={{ desdeApp: true }} className="app-privacidad" aria-label="Privacidad y manejo del CV">
           <Icon name="shield" /><span>Privacidad</span>

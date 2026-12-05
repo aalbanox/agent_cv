@@ -2,7 +2,7 @@
 
 Fecha: 2026-12-04. Versión revisada: rama `Valencia`, commit `d02cd67`.
 
-Auditoría de solo lectura: no se modificó código de la aplicación. La interfaz tiene su propio informe en [anti-slop/audit-003-2026-12-04.md](anti-slop/audit-003-2026-12-04.md).
+La auditoría fue de solo lectura sobre esa versión; las correcciones posteriores están al final. La interfaz tiene su propio informe en [anti-slop/audit-003-2026-12-04.md](anti-slop/audit-003-2026-12-04.md).
 
 ## Veredicto
 
@@ -72,4 +72,20 @@ La revisión de calidad no aprueba el código con su criterio estricto, porque h
 2. Antes de abrir el sistema a otras personas: 6, 7, 8, 10, 13.
 3. Después: el resto.
 
-Nada de esta lista está corregido todavía.
+## Estado de las correcciones (04/12/2026)
+
+| N.º | Estado | Nota |
+|---|---|---|
+| 1 a 4 | Corregidos | 4 se comprobó en SQLite: el flujo en vivo no retiene conexiones. |
+| 5 | Corregido | `bootstrap_admin.py --invitacion`; la imagen Docker incluye los dos scripts. No se probó con Docker. |
+| 6, 7 | Corregidos | |
+| 8 | Mitigado | Se ocultan nombre y correo de la cuenta y más formatos. Otro nombre o una dirección sin etiqueta pueden pasar, y así se dice en pantalla. Los CV ya cargados no cambian. |
+| 9 a 12 | Corregidos | |
+| 13 | Corregido en la aplicación | Falta configurar `FORWARDED_ALLOW_IPS` al desplegar. |
+| 14, 15 | Corregidos | |
+| Riesgo de decisiones simultáneas | Mitigado | Se bloquea la fila; no se probó en PostgreSQL. |
+| 21 | Corregido | Un solo ciclo para ambos proveedores. |
+| 24 | Corregido en parte | Modelo por defecto, estados de exportación y README. Los archivos de `backend/` no se movieron. |
+| 16 a 20, 22, 23 | Pendientes | Reorganizaciones sin cambio de comportamiento. Se dejan para después de la entrega por el riesgo de romper algo. |
+
+Verificado después: 289 pruebas del backend (28 nuevas en `tests/test_auditoria.py`), lint, 5 pruebas del frontend, build y recorrido en navegador con modelo simulado. No se llamó a Gemini ni a Groq.

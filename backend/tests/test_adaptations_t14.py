@@ -329,7 +329,7 @@ def test_creation_and_reading_have_separate_rate_limits(api_setup):
         assert all(response.status_code == 200 for response in responses)
         assert client.get(url).status_code == 429
         for _ in range(routes.RATE_LIMIT_MAX_REQUESTS):
-            routes.rate_limiter.check("testclient")
+            routes.rate_limiter.check("ip:testclient")
         assert start_adaptation(client).status_code == 429
     finally:
         routes.rate_limiter._hits.clear()

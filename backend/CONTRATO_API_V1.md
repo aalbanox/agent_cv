@@ -39,7 +39,9 @@ Alcance: autenticación, adaptación persistida, decisiones y exportación.
 
 El código de invitación es obligatorio, debe estar vigente y tener usos
 disponibles. El rol inicial lo asigna el servidor; el cliente no puede registrarse
-como administrador.
+como administrador. Una invitación inválida responde `400` sin revelar si el
+correo existe; con invitación válida, un correo repetido responde `409`. El uso se
+consume de forma atómica. Límite: 30 solicitudes por minuto y dirección (`429`).
 
 Respuesta `201`:
 
@@ -68,7 +70,8 @@ Respuesta `201`:
 ```
 
 Respuesta `200`: mismo esquema que registro. Errores de credenciales son
-genéricos y no revelan si una cuenta existe.
+genéricos y no revelan si una cuenta existe. Límites (`429`): 10 intentos cada 5
+minutos por correo y dirección, y 60 por minuto y dirección.
 
 ### `GET /api/v1/auth/me`
 
@@ -184,7 +187,7 @@ Requiere Bearer token y propiedad de la adaptación.
 }
 ```
 
-`estado` admite `aprobado` o `rechazado`. No se pueden aprobar cambios bloqueados ni niveles no permitidos por el rigor de la adaptación. La decisión se persiste y se devuelve el cambio actualizado. La exportación requiere una decisión final para cada cambio.
+`estado` admite `aprobado` o `rechazado`. Un cambio bloqueado responde `409` a cualquier decisión, y no se pueden aprobar niveles no permitidos por el rigor de la adaptación. La decisión se persiste y se devuelve el cambio actualizado. La exportación requiere una decisión final para cada cambio.
 
 ## Exportar una adaptación aprobada
 
@@ -456,6 +459,13 @@ transporte simulados, sin acceder a sitios reales.
 
 Un requisito sin mención en el CV queda indeterminado y no puntúa como cero; sigue
 apareciendo entre las brechas. El puntaje continúa oculto.
+
+## Límites por minuto
+
+Las rutas con sesión cuentan por cuenta; sin token válido, por dirección. Se
+aplica también a `POST /api/v1/cvs`. Para el cupo diario cuenta toda llamada a un
+proveedor desde que se inicia, aunque el cliente corte la conexión. Una oferta o
+un CV que no se puede restaurar se rechaza sin reservar cupo.
 
 ## Administración: registros y métricas
 

@@ -1,12 +1,11 @@
 import sys
-from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 import bootstrap_admin
-from agente_cv.db.models import Base, Usuario
+from agente_cv.db.models import Base, CodigoInvitacion, Usuario
 from bootstrap_admin import promote_registered_user
 
 
@@ -61,15 +60,15 @@ def test_requires_an_existing_user(session):
         promote_registered_user(session, "missing@example.test")
 
 
-def test_refuses_non_sqlite_databases():
-    session = SimpleNamespace(
-        get_bind=lambda: SimpleNamespace(
-            dialect=SimpleNamespace(name="postgresql")
-        )
-    )
+def test_creates_one_invitation_only_while_there_is_no_administrator(session):
+    codigo = bootstrap_admin.crear_primera_invitacion(session)
 
-    with pytest.raises(ValueError, match="solo permite preparar la base SQLite"):
-        promote_registered_user(session, "person@example.test")
+    invitacion = session.get(CodigoInvitacion, codigo)
+    assert invitacion.usos_maximos == 1 and invitacion.usos_hechos == 0
+
+    add_user(session, "admin@example.test", "administrador")
+    with pytest.raises(ValueError, match="Ya existe un administrador"):
+        bootstrap_admin.crear_primera_invitacion(session)
 
 
 def test_cli_cancels_without_exact_email_confirmation(monkeypatch, session):

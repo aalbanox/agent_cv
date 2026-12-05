@@ -110,9 +110,8 @@ body {
   flex: none;
   place-items: center;
   border-radius: 11px;
-  background: linear-gradient(145deg, #7868ef, #a697ff);
+  background: var(--accent-forest);
   color: #fff;
-  box-shadow: 0 8px 24px #7665ed40;
 }
 
 .app-navigation {
@@ -130,10 +129,8 @@ body {
   display: block;
   margin: 0 10px 6px;
   color: #a1adc3;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: .12em;
-  text-transform: uppercase;
 }
 
 .app-navigation a,

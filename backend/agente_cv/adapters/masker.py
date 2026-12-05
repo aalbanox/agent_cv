@@ -15,30 +15,47 @@ class RegexMasker(MaskerPort):
         ),
         "DNI": re.compile(r"(?<!\d)\d{8}(?!\d)"),
         "PERFIL": re.compile(
-            r"(?i)(?:https?://)?(?:[a-z]{2,3}\.)?(?:linkedin\.com/in|github\.com)/"
-            r"[^\s,;|()<>\[\]]+"
+            r"(?i)(?:https?://)?(?:[a-z]{2,3}\.)?"
+            r"(?:linkedin\.com/in|github\.com|gitlab\.com|behance\.net|dribbble\.com|"
+            r"instagram\.com|facebook\.com|twitter\.com)/"
+            r"[^\s,;|()<>\[\]\"]+"
         ),
+        "WEB": re.compile(r"(?i)(?:https?://)?\bwww\.[^\s,;|()<>\[\]\"]+"),
     }
+    # Teléfonos sin etiqueta, con prefijo internacional o código de ciudad.
+    PATRON_TELEFONO_LIBRE = re.compile(
+        r"(?<![\w+])\+\d{1,3}[ .-]?(?:\(\d{1,4}\)[ .-]?)?\d{2,4}(?:[ .-]?\d{2,4}){1,3}(?!\d)"
+        r"|\(0\d{1,2}\)[ .-]?\d{3}[ .-]?\d{3,4}(?!\d)"
+    )
 
-    # Valores que solo se reconocen cuando llevan una etiqueta al inicio de línea.
+    # Valores que solo se reconocen cuando llevan una etiqueta.
     PATRONES_ETIQUETADOS = (
         (
             "DNI",
             re.compile(
-                r"(?im)^(\s*(?:dni|documento(?:\s+de\s+identidad)?)\s*(?:n[°ºo]\.?)?\s*:?\s*)"
+                r"(?i)(\b(?:dni|documento(?:\s+de\s+identidad)?)\b\s*(?:n[°ºo]\.?)?\s*:?\s*)"
                 r"(\d{2}[ .]\d{3}[ .]\d{3})(?!\d)"
             ),
         ),
         (
             "DOCUMENTO",
             re.compile(
-                r"(?im)^(\s*(?:carn[eé]t?\s+de\s+extranjer[ií]a|c\.?e\.?|pasaporte|passport)"
-                r"\s*(?:n[°ºo]\.?)?\s*:\s*)([A-Z0-9-]{6,15})"
+                r"(?i)(\b(?:carn[eé]t?\s+de\s+extranjer[ií]a|c\.e\.|ce(?=\s*:)|pasaporte|passport)"
+                r"\s*(?:n[°ºo]\.?)?\s*:?\s*)((?=[A-Z-]*\d)[A-Z0-9-]{6,15})"
             ),
         ),
         (
             "DIRECCION",
-            re.compile(r"(?im)^(\s*(?:direcci[oó]n|domicilio|address)\s*:\s*)([^\r\n|\[]+)"),
+            re.compile(
+                r"(?im)((?:^|[|;·•])\s*(?:direcci[oó]n|domicilio|address)\s*:\s*)([^\r\n|;\[\x00]+)"
+            ),
+        ),
+        (
+            "NACIMIENTO",
+            re.compile(
+                r"(?i)(\b(?:fecha\s+de\s+nacimiento|nacimiento|date\s+of\s+birth)\s*:?\s*)"
+                r"(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}\s+de\s+[a-zñ]+\s+(?:de\s+)?\d{4})"
+            ),
         ),
     )
 
@@ -95,6 +112,10 @@ class RegexMasker(MaskerPort):
         resultado = self.PATRON_TELEFONO_ETIQUETADO.sub(
             ocultar_telefono,
             resultado,
+        )
+
+        resultado = self.PATRON_TELEFONO_LIBRE.sub(
+            lambda c: reemplazar("TELEFONO", c.group(0)), resultado
         )
 
         def ocultar_nombre(coincidencia: re.Match) -> str:

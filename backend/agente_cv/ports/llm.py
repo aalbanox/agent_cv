@@ -13,6 +13,10 @@ class ProveedoresNoDisponibles(RuntimeError):
     """Todos los proveedores configurados fallaron (RN12)."""
 
 
+class IntentoAbandonado(RuntimeError):
+    """Nadie espera ya el resultado: no se inician más llamadas."""
+
+
 class ProveedorNoConfigurado(ValueError):
     """No hay ningún proveedor LLM configurado."""
 

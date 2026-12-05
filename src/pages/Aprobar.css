@@ -26,10 +26,8 @@
   display: inline-block;
   margin-bottom: 12px;
   color: var(--ink-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 
 .aprobar-heading-row {
@@ -87,9 +85,7 @@
   grid-column: 1 / -1;
   margin-top: 2px;
   color: var(--ink-muted);
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: 12px;
 }
 
 .aprobar-overview {
@@ -107,7 +103,7 @@
 .aprobar-overview p {
   margin: 0;
   color: var(--ink-secondary);
-  font-size: 12.5px;
+  font-size: 14px;
 }
 
 .aprobar-overview p strong {
@@ -123,7 +119,7 @@
   background-color: var(--bg-white);
   color: var(--ink-primary);
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   transition: border-color 0.15s ease, background-color 0.15s ease;
@@ -160,12 +156,15 @@
   margin-bottom: 17px;
 }
 
-.aprobar-section-label {
-  color: var(--ink-primary);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+.aprobar-section-label::first-letter {
   text-transform: uppercase;
+}
+
+.aprobar-section-label {
+  display: inline-block;
+  color: var(--ink-primary);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .aprobar-state {
@@ -173,7 +172,7 @@
   border: 1px solid var(--border-light);
   border-radius: 999px;
   color: var(--ink-muted);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
 }
@@ -218,10 +217,8 @@
   display: block;
   margin-bottom: 7px;
   color: var(--ink-muted);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .aprobar-version--optimized .aprobar-version-label {
@@ -232,7 +229,7 @@
 .aprobar-optimized {
   margin: 0;
   color: var(--ink-secondary);
-  font-size: 12.5px;
+  font-size: 14px;
   line-height: 1.6;
 }
 
@@ -243,7 +240,7 @@
 .aprobar-reason {
   margin: 14px 0 0;
   color: var(--ink-secondary);
-  font-size: 11.5px;
+  font-size: 13px;
   line-height: 1.55;
 }
 
@@ -267,7 +264,7 @@
   background-color: var(--bg-white);
   color: var(--ink-secondary);
   font-family: inherit;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 500;
   cursor: pointer;
   transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;

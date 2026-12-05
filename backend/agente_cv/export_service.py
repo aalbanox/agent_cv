@@ -21,8 +21,7 @@ class ExportService:
         adaptation = self.repo.get(m.Adaptacion, adaptacion_id)
         if adaptation is None:
             raise LookupError('Recurso no encontrado.')
-        # Contrato provisional de estados: coordinar con Centeno y Cruz.
-        if adaptation.estado not in {'lista', 'aprobada', 'completada'}:
+        if adaptation.estado != 'lista':
             raise ValueError('La adaptación todavía no está lista para exportar.')
         cv = self.repo.get(m.CV, adaptation.cv_id)
         if cv is None:

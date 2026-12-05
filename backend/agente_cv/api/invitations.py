@@ -75,7 +75,7 @@ def listar_invitaciones(
 
 
 @router.delete(
-    "/invitaciones/{codigo}",
+    "/invitaciones/{codigo:path}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
 def revocar_invitacion(

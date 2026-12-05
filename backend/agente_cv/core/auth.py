@@ -42,6 +42,8 @@ def get_current_user(
 
     if usuario is None:
         raise credentials_exception
+    # Libera la conexión: una respuesta en vivo no debe retenerla durante minutos.
+    db.commit()
 
     return usuario
 

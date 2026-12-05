@@ -14,10 +14,8 @@
 
 .historial-cabecera > div > span {
   color: var(--accent-forest);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
-  letter-spacing: .14em;
-  text-transform: uppercase;
 }
 
 .historial-cabecera h1 {
@@ -115,7 +113,7 @@
   border-radius: 99px;
   background: #f4f6f8;
   color: #4c5870;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
 }
 

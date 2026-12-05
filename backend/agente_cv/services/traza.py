@@ -26,6 +26,11 @@ class RecolectorTraza:
         self._eventos: list[EventoTraza] = []
         self._lock = threading.Lock()
         self._al_aviso = al_aviso
+        self._iniciadas = 0
+
+    def anunciar_llamada(self) -> None:
+        with self._lock:
+            self._iniciadas += 1
 
     def avisar(self, aviso: dict) -> None:
         """Entrega en vivo un reintento o un cambio de proveedor (RF38, RF39)."""
@@ -48,7 +53,10 @@ class RecolectorTraza:
 
     @property
     def llamadas_a_proveedor(self) -> int:
-        return sum(1 for evento in self.eventos if evento.proveedor)
+        """Incluye las llamadas en curso: consumen cupo aunque nadie espere la respuesta."""
+        terminadas = sum(1 for evento in self.eventos if evento.proveedor)
+        with self._lock:
+            return max(self._iniciadas, terminadas)
 
 
 _RECOLECTOR: ContextVar[RecolectorTraza | None] = ContextVar("recolector", default=None)
@@ -80,6 +88,12 @@ def intento_abandonado() -> bool:
     """Indica a un hilo que ya nadie espera el resultado de su intento."""
     marca = _ABANDONADO.get()
     return marca is not None and marca.is_set()
+
+
+def anunciar_llamada() -> None:
+    recolector = _RECOLECTOR.get()
+    if recolector is not None:
+        recolector.anunciar_llamada()
 
 
 def registrar_agente(agente: str, estado: str, duracion_ms: int, intento: int) -> None:

@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from agente_cv.adapters.masker import RegexMasker
 from agente_cv.adapters.parser import DocumentParser, InvalidCV, MAX_BYTES
 from agente_cv.adapters.repository import SQLRepository
+from agente_cv.api.routes import verify_rate_limit
 from agente_cv.core.auth import get_current_user
 from agente_cv.db.models import Usuario
 from agente_cv.db.session import database_url, make_engine, session_factory
@@ -61,7 +62,16 @@ def get_session() -> Generator[Session, None, None]:
 def get_repo(user_id: str = Depends(current_user_id), session: Session = Depends(get_session)) -> SQLRepository:
     if not user_id or session.get(Usuario, user_id) is None:
         raise HTTPException(401, 'Se requiere una sesión autenticada.')
+    session.commit()
     return SQLRepository(session, user_id)
+
+
+def datos_del_titular(repo: SQLRepository) -> tuple[str, str]:
+    """Nombre y correo de la cuenta, para ocultarlos aunque no lleven etiqueta."""
+    usuario = repo.session.get(Usuario, repo.usuario_id)
+    titular = (usuario.nombre or '', usuario.correo or '') if usuario else ('', '')
+    repo.session.commit()
+    return titular
 
 
 def _summary(cv) -> PerfilCV:
@@ -69,14 +79,15 @@ def _summary(cv) -> PerfilCV:
                     secciones_detectadas=cv.secciones_detectadas, fecha=cv.fecha)
 
 
-@router.post('', status_code=201, response_model=PerfilCV)
+@router.post('', status_code=201, response_model=PerfilCV, dependencies=[Depends(verify_rate_limit)])
 def upload_cv(archivo: UploadFile = File(...), repo: SQLRepository = Depends(get_repo),
               masker: MaskerPort = Depends(get_masker), cipher: Fernet = Depends(get_cipher)):
     try:
         data = archivo.file.read(MAX_BYTES + 1)
         if len(data) > MAX_BYTES:
             raise HTTPException(413, 'El CV no puede superar 5 MB.')
-        cv = MasterCVService(repo, DocumentParser(), masker, cipher).create(data, archivo.filename or '')
+        servicio = MasterCVService(repo, DocumentParser(), masker, cipher)
+        cv = servicio.create(data, archivo.filename or '', datos_del_titular(repo))
         result = _summary(cv)
         repo.session.commit()
         return result

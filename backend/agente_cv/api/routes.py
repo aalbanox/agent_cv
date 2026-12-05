@@ -10,6 +10,7 @@ from typing import AsyncGenerator, Callable
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from fastapi.responses import StreamingResponse
+import jwt
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
@@ -21,6 +22,7 @@ from agente_cv.schemas.rewriting import ModoRigor
 from agente_cv.services.pipeline import AdaptationPipelineService
 from agente_cv.services import ejecuciones, traza
 from agente_cv.core.auth import get_current_user
+from agente_cv.core.security import decode_access_token
 from agente_cv.db.dependencies import get_db
 from agente_cv.api.errors import ErrorApi
 
@@ -73,14 +75,29 @@ def get_pipeline(llm: LLMPort = Depends(get_llm)) -> AdaptationPipelineService:
     return AdaptationPipelineService(llm, masker)
 
 
+def ip_del_cliente(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+def clave_de_limite(request: Request) -> str:
+    """La cuenta, si el token es válido; si no, la dirección de origen."""
+    esquema, _, token = request.headers.get("authorization", "").partition(" ")
+    if esquema.lower() == "bearer":
+        try:
+            usuario = decode_access_token(token).get("sub")
+        except (jwt.InvalidTokenError, RuntimeError):
+            usuario = None
+        if usuario:
+            return f"cuenta:{usuario}"
+    return f"ip:{ip_del_cliente(request)}"
+
+
 def verify_rate_limit(request: Request) -> None:
-    client_ip = request.client.host if request.client else "unknown"
-    rate_limiter.check(client_ip)
+    rate_limiter.check(clave_de_limite(request))
 
 
 def verify_read_rate_limit(request: Request) -> None:
-    client_ip = request.client.host if request.client else "unknown"
-    read_rate_limiter.check(client_ip)
+    read_rate_limiter.check(clave_de_limite(request))
 
 
 def get_ahora() -> datetime:
@@ -237,6 +254,9 @@ async def adaptar_cv(
                 datos = _sin_puntajes(resultado.model_dump())
                 cuota.cerrar(collector, inicio, "completada")
                 await queue.put({"status": "completado", "resultado": datos})
+            except asyncio.CancelledError:
+                cuota.cerrar(collector, inicio, "fallida", "cancelada")
+                raise
             except Exception as exc:
                 codigo, mensaje = ejecuciones.clasificar_error(
                     exc, "No se pudo completar la adaptación del CV."
@@ -258,5 +278,9 @@ async def adaptar_cv(
         finally:
             if not task.done():
                 task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
 
     return StreamingResponse(generador_eventos(), media_type="text/event-stream")

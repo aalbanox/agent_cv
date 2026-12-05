@@ -214,12 +214,12 @@ class PipelineConAvisos(FakePipeline):
         def lenta(llamadas=[]):
             llamadas.append(1)
             if len(llamadas) == 1:
-                time.sleep(0.2)
+                time.sleep(1.5)
             else:
                 traza.avisar_cambio_proveedor("groq")
 
         coordinacion = OrchestratorService(
-            LimitesEjecucion(timeout_subagente=0.05, timeout_total=5)
+            LimitesEjecucion(timeout_subagente=0.5, timeout_total=10)
         ).iniciar()
         await coordinacion.ejecutar("analizador_cv", lenta)
         return await super().run(**argumentos)

@@ -1,5 +1,4 @@
 """Material verificable de una adaptación para generar texto nuevo (RN19)."""
-import json
 import re
 from dataclasses import dataclass
 
@@ -13,6 +12,7 @@ from agente_cv.services.versions import todos_decididos
 
 MARCADOR = re.compile(r"\[[A-Z0-9_]{2,}\]")
 CITA_MINIMA = 8
+SEPARADOR = "\n\x00\n"
 
 
 @dataclass(frozen=True)
@@ -51,26 +51,33 @@ def reunir(repo: RepositoryPort, adaptacion: m.Adaptacion, masker: MaskerPort) -
     )
     oferta = resultado.get("oferta") or {}
     # El resultado guarda la oferta restaurada: se vuelve a enmascarar (RN04).
-    contexto = {
-        "puesto": oferta.get("puesto", ""),
-        "empresa": oferta.get("empresa", ""),
-        "requisitos": [r.get("termino", "") for r in oferta.get("requisitos", [])],
-        "brechas": [b.requisito_faltante for b in repo.list(m.Brecha, adaptacion_id=adaptacion.id)],
-    }
-    enmascarado, mapa_oferta = enmascarar_oferta(masker, json.dumps(contexto, ensure_ascii=False))
-    contexto = json.loads(enmascarado)
+    requisitos = [r.get("termino", "") for r in oferta.get("requisitos", [])]
+    brechas = [b.requisito_faltante for b in repo.list(m.Brecha, adaptacion_id=adaptacion.id)]
+    (puesto, empresa, *resto), mapa_oferta = _enmascarar_campos(
+        masker, [oferta.get("puesto", ""), oferta.get("empresa", ""), *requisitos, *brechas]
+    )
     return Fuentes(
         cv_texto=texto,
         cv=CVAnalizado.model_validate(resultado.get("cv") or {}),
-        puesto=contexto["puesto"],
-        empresa=contexto["empresa"],
-        requisitos=contexto["requisitos"],
-        brechas=contexto["brechas"],
+        puesto=puesto,
+        empresa=empresa,
+        requisitos=resto[: len(requisitos)],
+        brechas=resto[len(requisitos):],
         mapa_oferta=mapa_oferta,
         idioma=opciones.get("idioma", "es"),
         rigor=rigor,
         decidida=decidida,
     )
+
+
+def _enmascarar_campos(
+    masker: MaskerPort, campos: list[str]
+) -> tuple[list[str], dict[str, str]]:
+    """Un separador que ningún patrón absorbe mantiene cada campo en su sitio."""
+    texto, mapa = enmascarar_oferta(
+        masker, SEPARADOR.join(campo.replace("\x00", " ") for campo in campos)
+    )
+    return texto.split(SEPARADOR), mapa
 
 
 def cita_literal(cita: str, texto: str) -> bool:

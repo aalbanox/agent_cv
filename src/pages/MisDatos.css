@@ -10,10 +10,8 @@
 
 .cuenta-intro > span {
   color: var(--accent-forest);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
-  letter-spacing: .14em;
-  text-transform: uppercase;
 }
 
 .cuenta-intro h1 {
@@ -75,7 +73,7 @@
   border-radius: 999px;
   background: #edf3ff;
   color: #315dba;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
 }
 
@@ -160,7 +158,6 @@
   color: #a42f39;
   border-color: #f3c7ca;
   background: #fff0f1;
-  text-transform: uppercase;
 }
 
 .cuenta-aviso-biblioteca {

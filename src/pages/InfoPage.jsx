@@ -12,7 +12,7 @@ const CONTENT = {
   privacidad: {
     eyebrow: 'Protección de datos',
     title: 'Privacidad y manejo del CV',
-    body: 'AgenteCV enmascara los datos personales que detecta en el CV antes de enviar su texto al proveedor de IA configurado. La aplicación conserva el CV original cifrado para la revisión y la exportación.',
+    body: 'Antes de enviar el texto al proveedor de IA, AgenteCV oculta el nombre y el correo de tu cuenta y los correos, teléfonos, documentos, direcciones y enlaces personales que reconoce. La detección no es completa: otro nombre o una dirección sin etiqueta pueden pasar. El CV original se conserva cifrado para la revisión y la exportación.',
     backTo: '/login',
     backLabel: 'Volver al inicio',
   },

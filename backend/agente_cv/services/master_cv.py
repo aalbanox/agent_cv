@@ -7,6 +7,7 @@ from agente_cv.ports.documents import ParserPort
 from agente_cv.ports.masker import MaskerPort
 from agente_cv.ports.repository import RepositoryPort
 from agente_cv.schemas.analysis import CVAnalisisInput
+from agente_cv.services.titular import ocultar_titular
 
 
 class MasterCVService:
@@ -14,10 +15,10 @@ class MasterCVService:
                  cipher: Fernet | None = None):
         self.repo, self.parser, self.masker, self.cipher = repo, parser, masker, cipher
 
-    def create(self, archivo: bytes, nombre: str) -> CV:
-        return self.repo.add(self.prepare(archivo, nombre))
+    def create(self, archivo: bytes, nombre: str, titular: tuple[str, str] = ('', '')) -> CV:
+        return self.repo.add(self.prepare(archivo, nombre, titular))
 
-    def prepare(self, archivo: bytes, nombre: str) -> CV:
+    def prepare(self, archivo: bytes, nombre: str, titular: tuple[str, str] = ('', '')) -> CV:
         """Valida y protege el documento sin escribirlo en la base."""
         if len(archivo) > MAX_BYTES:
             raise InvalidCV('El CV no puede superar 5 MB.')
@@ -26,7 +27,7 @@ class MasterCVService:
             raise InvalidCV('Nombre de archivo inválido.')
         if self.masker is None or self.cipher is None:
             raise RuntimeError('Servicios de privacidad no configurados.')
-        masked = self.masker.mask(parsed.texto)
+        masked = ocultar_titular(self.masker.mask(parsed.texto), *titular)
         if not masked.texto_enmascarado.strip() or not isinstance(masked.mapa, dict):
             raise RuntimeError('El enmascarador devolvió datos inválidos.')
         if any(not isinstance(k, str) or not isinstance(v, str) or not k for k, v in masked.mapa.items()):
@@ -69,3 +70,4 @@ class MasterCVService:
             raise RuntimeError('No se puede restaurar el perfil de forma segura.')
         mapa = json.loads(self.cipher.decrypt(cv.mapa_enmascarado_cifrado))
         return self.masker.restore(texto, mapa)
+

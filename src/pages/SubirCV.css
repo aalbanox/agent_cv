@@ -28,10 +28,8 @@
   display: inline-block;
   margin-bottom: 11px;
   color: var(--ink-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 
 .upload-intro h1 {
@@ -80,7 +78,7 @@
   border: 1px solid var(--border-light);
   border-radius: 50%;
   color: var(--ink-muted);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -132,7 +130,7 @@
 .upload-drop-hint {
   margin: 4px 0;
   color: var(--ink-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .upload-browse-button {

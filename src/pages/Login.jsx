@@ -49,7 +49,7 @@ export default function Login() {
       <main className="login-main">
         <header className="login-header">
           <Link to="/" className="login-brand">
-            <span className="app-brand-mark"><Icon name="spark" /></span>
+            <span className="app-brand-mark"><Icon name="file" /></span>
             <span className="login-brand-name">Agente<strong>CV</strong></span>
           </Link>
         </header>

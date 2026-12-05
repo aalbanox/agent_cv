@@ -285,7 +285,7 @@ export default function Aprobar() {
                       className={`aprobar-discard${rejected ? ' is-selected' : ''}`}
                       onClick={() => handleDecision(cambio.id, 'rechazado')}
                       aria-pressed={rejected}
-                      disabled={isPending}
+                      disabled={isPending || cambio.estado === 'bloqueado'}
                     >
                       Rechazar
                     </button>

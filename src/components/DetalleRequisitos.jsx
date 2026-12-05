@@ -15,7 +15,7 @@ export default function DetalleRequisitos({ explicacion, pendiente, actualizando
   const final = pendiente ? null : explicacion?.final;
   const pares = emparejarRequisitos(explicacion?.inicial?.requisitos, final?.requisitos);
   return (
-    <section className="postulante-card" aria-labelledby="titulo-requisitos">
+    <section className="postulante-card postulante-requisitos" aria-labelledby="titulo-requisitos">
       <h2 id="titulo-requisitos">Requisitos de la oferta</h2>
       {pares.length === 0 && <p>No hay requisitos analizados para mostrar.</p>}
       {pendiente && <p>La revisión final estará disponible cuando decidas todos los cambios.</p>}

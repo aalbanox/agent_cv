@@ -10,7 +10,7 @@ RUN python -m pip install --no-cache-dir --disable-pip-version-check -r requirem
 
 COPY agente_cv ./agente_cv
 COPY migrations ./migrations
-COPY alembic.ini main.py ./
+COPY alembic.ini main.py bootstrap_admin.py rotar_clave.py ./
 
 RUN useradd --system --uid 10001 --create-home appuser
 USER appuser

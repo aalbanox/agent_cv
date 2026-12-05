@@ -11,6 +11,7 @@ from typing import Any, Literal
 
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select
@@ -19,7 +20,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from agente_cv.adapters.exporter import DocumentExporter
 from agente_cv.adapters.parser import DocumentParser, InvalidCV, MAX_BYTES
 from agente_cv.adapters.repository import SQLRepository
-from agente_cv.api.master_cv_routes import get_cipher, get_masker, get_repo
+from agente_cv.api.master_cv_routes import datos_del_titular, get_cipher, get_masker, get_repo
 from agente_cv.api.routes import _sse_event, get_ahora, get_pipeline, verify_rate_limit, verify_read_rate_limit
 from agente_cv.db import models as m
 from agente_cv.export_service import ExportService
@@ -315,6 +316,8 @@ def _transmitir(
     mapa = _mapa_cv(cv, cipher)
     cv_text = cv.texto_enmascarado
     previo = None if cv_es_nuevo else _analisis_previo(repo, cv.id, offer_text)
+    # Cierra la transacción de lectura: el flujo puede durar minutos.
+    repo.session.commit()
 
     async def stream() -> AsyncGenerator[str, None]:
         queue: asyncio.Queue[dict | None] = asyncio.Queue()
@@ -471,6 +474,7 @@ async def crear_adaptacion(
         cv = repo.get(m.CV, cv_id)
         if cv is None:
             raise HTTPException(404, "CV no encontrado.")
+        _mapa_cv(cv, cipher)
         is_new = False
     else:
         cv = await _preparar_cv(cv_archivo, repo, masker, cipher)
@@ -494,6 +498,7 @@ async def _preparar_cv(upload: UploadFile, repo, masker, cipher) -> m.CV:
     if os.path.splitext(filename.replace("\\", "/"))[1].lower() not in {".pdf", ".docx"}:
         await upload.close()
         raise HTTPException(415, "Solo se admiten archivos PDF o DOCX.")
+    titular = datos_del_titular(repo)
     try:
         data = await upload.read(MAX_BYTES + 1)
     finally:
@@ -501,7 +506,9 @@ async def _preparar_cv(upload: UploadFile, repo, masker, cipher) -> m.CV:
     if len(data) > MAX_BYTES:
         raise HTTPException(413, "El CV no puede superar 5 MB.")
     try:
-        return MasterCVService(repo, DocumentParser(), masker, cipher).prepare(data, filename)
+        # El parseo es bloqueante: fuera del bucle de eventos no frena a los demás.
+        servicio = MasterCVService(repo, DocumentParser(), masker, cipher)
+        return await run_in_threadpool(servicio.prepare, data, filename, titular)
     except InvalidCV as exc:
         raise HTTPException(400, str(exc)) from None
     except (RuntimeError, TypeError, ValueError) as exc:
@@ -591,10 +598,15 @@ def decidir_cambio(
     if cv is None:
         raise HTTPException(404, "Adaptación no encontrada.")
     mapa = _mapa_cv(cv, cipher)
-    if change.estado == "bloqueado" and decision.estado == "aprobado":
-        raise HTTPException(409, "No se puede aprobar un cambio bloqueado.")
-    if change.estado not in {"propuesto", "aprobado", "rechazado", "bloqueado"}:
+    # El bloqueo es un veredicto del sistema: ninguna decisión lo sustituye.
+    if change.estado == "bloqueado":
+        raise HTTPException(409, "El cambio está bloqueado y no admite decisiones.")
+    if change.estado not in {"propuesto", "aprobado", "rechazado"}:
         raise HTTPException(409, "El cambio no admite una decisión.")
+    # Dos decisiones simultáneas sobre la misma propuesta se atienden en orden.
+    repo.session.scalar(
+        select(m.Adaptacion.id).where(m.Adaptacion.id == adaptacion_id).with_for_update()
+    )
     if decision.estado == "aprobado":
         rigor = (adaptation.opciones or {}).get("rigor", "moderado")
         max_fidelity = 0 if rigor == "estricto" else 1

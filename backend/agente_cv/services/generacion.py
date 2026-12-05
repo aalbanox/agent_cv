@@ -1,4 +1,5 @@
 """Cupo, plazos y traza de las ejecuciones con LLM fuera del flujo SSE."""
+import asyncio
 import logging
 import time
 from collections.abc import Awaitable, Callable
@@ -68,6 +69,14 @@ async def ejecutar_generacion(
             resultado = await trabajo(OrchestratorService().iniciar())
         guardar(resultado)
         cerrar("completada")
+    except asyncio.CancelledError:
+        try:
+            repo.session.rollback()
+            cerrar("fallida", "cancelada")
+        except SQLAlchemyError as registro:
+            repo.session.rollback()
+            logger.error("No se pudo registrar la cancelación %s: %s", trace_id, type(registro).__name__)
+        raise
     except Exception as exc:
         codigo, mensaje = ejecuciones.clasificar_error(exc, "No se pudo generar el texto.")
         if codigo == "adaptacion_fallida":

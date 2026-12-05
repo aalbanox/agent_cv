@@ -37,6 +37,20 @@
   font-size: 15px;
 }
 
+.postulante-requisitos h2 {
+  font-size: 22px;
+}
+
+.postulante-requisitos p {
+  margin: 2px 0 6px;
+  font-size: 13px;
+}
+
+.postulante-requisitos h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
 .postulante-lista {
   display: grid;
   gap: 12px;

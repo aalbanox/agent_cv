@@ -8,6 +8,7 @@ from uuid import uuid4
 from pydantic import BaseModel, ValidationError
 
 from agente_cv.ports.llm import (
+    IntentoAbandonado,
     InvalidLLMResponse,
     LLMPort,
     ProveedoresNoDisponibles,
@@ -96,7 +97,7 @@ class LLMAdapter(LLMPort):
         self.groq_api_key = (
             groq_api_key if groq_api_key is not None else os.getenv("GROQ_API_KEY")
         )
-        self.gemini_model = gemini_model or os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+        self.gemini_model = gemini_model or os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
         self.groq_model = groq_model or os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 
         self.client_gemini = client_gemini
@@ -137,112 +138,52 @@ class LLMAdapter(LLMPort):
         errores: list[str] = []
         respuestas_invalidas: list[InvalidLLMResponse] = []
 
-        if self.client_gemini is not None:
-            attempt += 1
-            inicio = time.monotonic()
-            uso: list[int] = []
-            try:
-                raw_text = self._generar_con_gemini(prompt, esquema, system_instruction, uso)
-                resultado = self._parse_and_validate(raw_text, esquema)
-            except InvalidLLMResponse as exc:
-                self._record_attempt(
-                    inicio=inicio,
-                    uso=uso,
-                    call_id=call_id,
-                    attempt=attempt,
-                    provider="gemini",
-                    model=self.gemini_model,
-                    schema=esquema,
-                    outcome="invalid_response",
-                    error=exc,
-                )
-                logger.warning("Respuesta inválida del proveedor Gemini.")
-                respuestas_invalidas.append(exc)
-                errores.append("Gemini: respuesta inválida")
-            except Exception as exc:
-                self._record_attempt(
-                    inicio=inicio,
-                    uso=uso,
-                    call_id=call_id,
-                    attempt=attempt,
-                    provider="gemini",
-                    model=self.gemini_model,
-                    schema=esquema,
-                    outcome="error",
-                    error=exc,
-                )
-                logger.warning(
-                    "Fallo en proveedor principal Gemini: %s (%s)",
-                    type(exc).__name__,
-                    _contexto_error(exc),
-                )
-                errores.append(f"Gemini: {type(exc).__name__}")
-            else:
-                self._record_attempt(
-                    inicio=inicio,
-                    uso=uso,
-                    call_id=call_id,
-                    attempt=attempt,
-                    provider="gemini",
-                    model=self.gemini_model,
-                    schema=esquema,
-                    outcome="success",
-                )
-                return resultado
-
-        if self.client_groq is not None and not traza.intento_abandonado():
+        proveedores = (
+            ("gemini", "Gemini", self.client_gemini, self.gemini_model, self._generar_con_gemini),
+            ("groq", "Groq", self.client_groq, self.groq_model, self._generar_con_groq),
+        )
+        for clave, nombre, cliente, modelo, generar_con in proveedores:
+            if cliente is None:
+                continue
+            if traza.intento_abandonado():
+                raise IntentoAbandonado("El intento se abandonó antes de llamar al proveedor.")
             attempt += 1
             if attempt > 1:
-                traza.avisar_cambio_proveedor("groq")
+                traza.avisar_cambio_proveedor(clave)
+            traza.anunciar_llamada()
             inicio = time.monotonic()
             uso: list[int] = []
+            error: Exception | None = None
+            outcome: Literal["success", "invalid_response", "error"] = "success"
             try:
-                raw_text = self._generar_con_groq(prompt, esquema, system_instruction, uso)
+                raw_text = generar_con(prompt, esquema, system_instruction, uso)
                 resultado = self._parse_and_validate(raw_text, esquema)
             except InvalidLLMResponse as exc:
-                self._record_attempt(
-                    inicio=inicio,
-                    uso=uso,
-                    call_id=call_id,
-                    attempt=attempt,
-                    provider="groq",
-                    model=self.groq_model,
-                    schema=esquema,
-                    outcome="invalid_response",
-                    error=exc,
-                )
-                logger.warning("Respuesta inválida del proveedor Groq.")
+                error, outcome = exc, "invalid_response"
+                logger.warning("Respuesta inválida del proveedor %s.", nombre)
                 respuestas_invalidas.append(exc)
-                errores.append("Groq: respuesta inválida")
+                errores.append(f"{nombre}: respuesta inválida")
             except Exception as exc:
-                self._record_attempt(
-                    inicio=inicio,
-                    uso=uso,
-                    call_id=call_id,
-                    attempt=attempt,
-                    provider="groq",
-                    model=self.groq_model,
-                    schema=esquema,
-                    outcome="error",
-                    error=exc,
-                )
+                error, outcome = exc, "error"
                 logger.warning(
-                    "Fallo en proveedor de respaldo Groq: %s (%s)",
+                    "Fallo en el proveedor %s: %s (%s)",
+                    nombre,
                     type(exc).__name__,
                     _contexto_error(exc),
                 )
-                errores.append(f"Groq: {type(exc).__name__}")
-            else:
-                self._record_attempt(
-                    inicio=inicio,
-                    uso=uso,
-                    call_id=call_id,
-                    attempt=attempt,
-                    provider="groq",
-                    model=self.groq_model,
-                    schema=esquema,
-                    outcome="success",
-                )
+                errores.append(f"{nombre}: {type(exc).__name__}")
+            self._record_attempt(
+                inicio=inicio,
+                uso=uso,
+                call_id=call_id,
+                attempt=attempt,
+                provider=clave,
+                model=modelo,
+                schema=esquema,
+                outcome=outcome,
+                error=error,
+            )
+            if error is None:
                 return resultado
 
         if respuestas_invalidas:
