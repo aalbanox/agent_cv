@@ -190,7 +190,7 @@ class LLMAdapter(LLMPort):
                 )
                 return resultado
 
-        if self.client_groq is not None:
+        if self.client_groq is not None and not traza.intento_abandonado():
             attempt += 1
             if attempt > 1:
                 traza.avisar_cambio_proveedor("groq")

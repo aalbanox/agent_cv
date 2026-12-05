@@ -19,6 +19,7 @@ from agente_cv.services.orchestrator import (
     TIMEOUT_SUBAGENTE_SEGUNDOS,
     LimitesEjecucion,
     OrchestratorService,
+    TiempoAgotado,
 )
 from main import app
 
@@ -247,3 +248,32 @@ def test_un_subagente_nuevo_se_coordina_sin_cambiar_el_orquestador():
 
     assert asyncio.run(ejecutar()) == {"revisor_ortografico": "revisado"}
     assert [(e.agente, e.estado) for e in recolector.eventos] == [("revisor_ortografico", "ok")]
+
+
+def test_un_intento_abandonado_no_llama_al_respaldo_ni_avisa():
+    llamadas = []
+
+    class Respaldo(Groq):
+        def create(self, **argumentos):
+            llamadas.append(1)
+            return super().create(**argumentos)
+
+    adaptador = LLMAdapter(
+        gemini_api_key="", groq_api_key="", client_gemini=Gemini(0.15), client_groq=Respaldo()
+    )
+    avisos = []
+    recolector = traza.RecolectorTraza(avisos.append)
+    coordinacion = OrchestratorService(
+        LimitesEjecucion(timeout_subagente=0.05, timeout_total=2, max_intentos=1)
+    ).iniciar()
+
+    async def ejecutar():
+        with traza.recolectar(recolector):
+            with pytest.raises(TiempoAgotado):
+                await coordinacion.ejecutar("a", lambda: adaptador.generar("x", OfertaAnalizada))
+            await asyncio.sleep(0.3)
+
+    asyncio.run(ejecutar())
+    assert llamadas == [] and avisos == []
+    # La llamada que sí se hizo queda registrada, porque consume cuota.
+    assert [e.proveedor for e in recolector.eventos if e.proveedor] == ["gemini"]

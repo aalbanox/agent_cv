@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AppTopbar from '../components/AppTopbar';
 import EstadoRecursoPostulante from '../components/EstadoRecursoPostulante';
@@ -46,7 +46,7 @@ function Formulario({ alGuardar }) {
         setAviso('Oferta guardada.');
         setContenido('');
       }
-      alGuardar();
+      await alGuardar();
     } catch (fallo) {
       setError(fallo.message);
     } finally {
@@ -131,13 +131,17 @@ export default function Ofertas() {
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
   const [resultado, setResultado] = useState(null);
+  const ultimaRecarga = useRef(0);
   const datos = copia || recurso.datos;
   const cvId = cvElegido || datos?.cvs[0]?.cv_id || '';
 
   // Refresca sin desmontar el formulario, para conservar sus avisos.
   const refrescar = async () => {
+    const turno = ++ultimaRecarga.current;
     try {
-      setCopia(await consultarOfertas());
+      const recientes = await consultarOfertas();
+      // Una respuesta atrasada no pisa a otra pedida después.
+      if (turno === ultimaRecarga.current) setCopia(recientes);
     } catch (fallo) {
       setError(fallo.message);
     }

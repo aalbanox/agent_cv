@@ -6,7 +6,7 @@ posibles, 20 RN, 14 RNF).
 - **Estado:** completo, parcial, ausente, bloqueado u opcional.
 - **Prueba:** `A` automática con dobles y SQLite; `M` solo registro manual previo
   (Edge, rama de Albano, no repetido); `N` sin probar.
-- Actualizada el 04/12/2026: 257 pruebas y recorrido en Chromium con LLM simulado.
+- Actualizada el 04/12/2026: 261 pruebas y recorrido en Chromium con LLM simulado.
 - Con proveedores reales solo se probaron RNF09 y, por API con Gemini, el
   recorrido adaptación, exportación, carta y entrevista. La interfaz se recorrió
   en Chromium con LLM simulado. PostgreSQL no se probó.

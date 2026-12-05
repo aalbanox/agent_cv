@@ -5,6 +5,7 @@ requiere modificar este módulo (RNF07).
 """
 import asyncio
 import logging
+import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -57,8 +58,9 @@ class Coordinacion:
     async def ejecutar(self, agente: str, funcion: Callable[[], R]) -> R:
         """Ejecuta un subagente bloqueante; solo reintenta si agotó su tiempo.
 
-        Un hilo en curso no puede interrumpirse: su resultado se descarta y los
-        clientes LLM tienen su propio límite de red.
+        Un hilo en curso no puede interrumpirse: su resultado se descarta, se marca
+        como abandonado para que no inicie más llamadas y los clientes LLM tienen su
+        propio límite de red.
         """
         for intento in range(1, self.limites.max_intentos + 1):
             restante = self._restante()
@@ -66,10 +68,15 @@ class Coordinacion:
                 raise TiempoAgotado(agente, total=True)
             plazo = min(self.limites.timeout_subagente, restante)
             inicio = time.monotonic()
+            abandonado = threading.Event()
             try:
-                with traza.como_agente(agente):
+                with traza.como_agente(agente, abandonado):
                     resultado = await asyncio.wait_for(asyncio.to_thread(funcion), plazo)
+            except asyncio.CancelledError:
+                abandonado.set()
+                raise
             except TimeoutError:
+                abandonado.set()
                 duracion = _milisegundos(inicio)
                 traza.registrar_agente(agente, "tiempo_agotado", duracion, intento)
                 logger.warning("Tiempo agotado en %s (intento %s).", agente, intento)

@@ -53,6 +53,7 @@ class RecolectorTraza:
 
 _RECOLECTOR: ContextVar[RecolectorTraza | None] = ContextVar("recolector", default=None)
 _AGENTE: ContextVar[str] = ContextVar("agente", default="desconocido")
+_ABANDONADO: ContextVar[threading.Event | None] = ContextVar("abandonado", default=None)
 
 
 @contextmanager
@@ -65,12 +66,20 @@ def recolectar(recolector: RecolectorTraza):
 
 
 @contextmanager
-def como_agente(nombre: str):
+def como_agente(nombre: str, abandonado: threading.Event | None = None):
     token = _AGENTE.set(nombre)
+    marca = _ABANDONADO.set(abandonado)
     try:
         yield
     finally:
         _AGENTE.reset(token)
+        _ABANDONADO.reset(marca)
+
+
+def intento_abandonado() -> bool:
+    """Indica a un hilo que ya nadie espera el resultado de su intento."""
+    marca = _ABANDONADO.get()
+    return marca is not None and marca.is_set()
 
 
 def registrar_agente(agente: str, estado: str, duracion_ms: int, intento: int) -> None:
@@ -103,7 +112,7 @@ def avisar_cambio_proveedor(proveedor: str) -> None:
 
 def _avisar(aviso: dict) -> None:
     recolector = _RECOLECTOR.get()
-    if recolector is not None:
+    if recolector is not None and not intento_abandonado():
         recolector.avisar(aviso)
 
 

@@ -352,7 +352,7 @@ Nuñez (carreras, plantillas, biblioteca y revisión). Las tareas de Cruz (ofert
 enlaces y ranking) y de Centeno (administración, métricas, registros y avisos de
 reintento) se completaron en `Valencia`. No hay migraciones nuevas.
 
-Verificado: 257 pruebas backend, 5 pruebas de frontend, lint, build y un recorrido
+Verificado: 261 pruebas backend, 5 pruebas de frontend, lint, build y un recorrido
 en Chromium con SQLite temporal y LLM simulado por ofertas, historial, mis datos,
 administración, catálogo, biblioteca, revisión y descarga con plantilla, sin
 desbordes a 320, 390 y 1280 px. La lectura de enlaces no se probó contra sitios
@@ -387,7 +387,7 @@ npm run build
 npm run lint
 ```
 
-La suite local pasa 257 pruebas en Python 3.14;
+La suite local pasa 261 pruebas en Python 3.14;
 `docker compose config --quiet` validó la configuración Compose en una
 actualización anterior.
 El lint y el build frontend pasan. La rama de Albano registra un recorrido en

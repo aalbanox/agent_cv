@@ -69,6 +69,7 @@ def test_rechaza_direcciones_no_permitidas_sin_conectar(url):
     "127.0.0.1", "10.0.0.5", "172.16.3.1", "192.168.1.1", "169.254.169.254", "0.0.0.0",
     "100.64.0.1", "224.0.0.1", "255.255.255.255", "::1", "::", "fe80::1", "fc00::1",
     "::ffff:127.0.0.1", "::ffff:93.184.215.14", "2002:7f00:1::", "64:ff9b::7f00:1",
+    "fec0::1", "feff::1", "5f00::1",
 ])
 def test_bloquea_destinos_no_publicos(ip):
     abrir = transporte()

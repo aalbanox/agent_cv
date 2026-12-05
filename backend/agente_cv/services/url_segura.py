@@ -35,9 +35,11 @@ def es_publica(direccion: str) -> bool:
         ip = ipaddress.ip_address(direccion)
     except ValueError:
         return False
-    if ip.version == 6 and (ip.ipv4_mapped or ip.sixtofour or ip.teredo):
-        return False
-    if ip.version == 6 and ip in ipaddress.ip_network("64:ff9b::/96"):
+    # En IPv6 solo se admite unidifusión global; así quedan fuera las direcciones
+    # locales, de sitio, mapeadas, de traducción y los rangos especiales.
+    if ip.version == 6 and (
+        ip not in ipaddress.ip_network("2000::/3") or ip.sixtofour or ip.teredo
+    ):
         return False
     return ip.is_global and not ip.is_multicast and not ip.is_reserved
 
