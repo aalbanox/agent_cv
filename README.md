@@ -1,248 +1,203 @@
 # AgenteCV
 
-AgenteCV adapta un currículum a una oferta laboral. El flujo de backend analiza la
-oferta y el CV, propone cambios con trazabilidad hacia el texto original y verifica
-la fidelidad de cada propuesta. El objetivo es no añadir experiencia, habilidades,
-métricas ni datos que la persona no haya proporcionado.
+AgenteCV adapta un currículum a una oferta laboral con varios agentes de IA. Analiza
+la oferta y el CV, propone cambios con trazabilidad al texto original, verifica la
+fidelidad de cada propuesta y deja que la persona decida antes de exportar. El
+objetivo es no añadir experiencia, habilidades, métricas ni datos que la persona no
+haya proporcionado.
 
-> **Estado del repositorio:** el flujo de autenticación, carga, progreso en vivo,
-> decisiones y exportación se probó en Edge con FastAPI, SQLite y un CV sintético
-> procesado por la IA. La puntuación de T11 sigue siendo preliminar hasta validar
-> RN09. PostgreSQL y el despliegue siguen pendientes de validación. Las
-> sugerencias requieren revisión humana.
+> **Estado al 04/12/2026:** la aplicación funciona en local con SQLite. El sistema
+> **no está desplegado**. El puntaje ATS permanece oculto porque la regla RN09 no está
+> validada. El enmascarado de datos personales es parcial. Toda sugerencia requiere
+> revisión humana.
 
-## Estructura
+## Contenido
 
-```text
-backend/
-  agente_cv/
-    adapters/       Adaptadores de LLM, parser, exportador y persistencia
-    api/            Rutas FastAPI y eventos SSE
-    db/             Modelos y sesiones SQLAlchemy
-    ports/          Contratos LLM, parser, exportador, repositorio y masker
-    schemas/        Contratos Pydantic de análisis, comparación y cambios
-    services/       Analizadores, reescritor, verificador y pipeline
-      prompts/      Prompts de sistema en archivos separados
-  migrations/       Migraciones Alembic
-  tests/            Pruebas unitarias e integración local
-  main.py           Aplicación FastAPI
-src/
-  pages/            Pantallas React
-  services/         Servicios de autenticación y adaptación del frontend
-```
+1. [Qué puede hacer](#qué-puede-hacer)
+2. [Cómo funciona](#cómo-funciona)
+3. [Estructura del repositorio](#estructura-del-repositorio)
+4. [Instalación y ejecución local](#instalación-y-ejecución-local)
+5. [Variables de entorno](#variables-de-entorno)
+6. [Guía de uso](#guía-de-uso)
+7. [API](#api)
+8. [Límites](#límites)
+9. [Privacidad y seguridad](#privacidad-y-seguridad)
+10. [Pruebas y mediciones](#pruebas-y-mediciones)
+11. [Despliegue](#despliegue)
+12. [Problemas frecuentes](#problemas-frecuentes)
+13. [Pendientes y limitaciones](#pendientes-y-limitaciones)
+14. [Documentos del proyecto](#documentos-del-proyecto)
 
-La carpeta `Cronograma/` contiene la hoja de ruta del proyecto y se versiona para
-mantener compartido el seguimiento del equipo.
+## Qué puede hacer
 
-El [registro de uso de IA](REGISTRO_USO_IA.md) conserva las contribuciones que se
-han podido documentar; no representa un registro completo del equipo hasta que
-cada integrante agregue su parte.
+| Área | Funciones |
+| --- | --- |
+| Cuenta | Registro con código de invitación, inicio de sesión con JWT, borrado de la cuenta y sus datos |
+| CV | Carga en PDF o DOCX, lista de CV guardados para reutilizarlos |
+| Oferta | Texto pegado o enlace, ofertas guardadas, carga por lote y orden de varias ofertas sin mostrar cifras |
+| Adaptación | Progreso en vivo, rigor, idioma (español o inglés), longitud, tono, énfasis, nivel del puesto y carrera |
+| Revisión | Aprobar o rechazar cada cambio, requisitos antes y después con su evidencia |
+| Aclaraciones | La persona responde con sus palabras y la IA redacta líneas verificadas para su CV |
+| Exportación | PDF o Word en tres plantillas (clásica, moderna y compacta) o en las del catálogo |
+| Preparación | Carta de presentación editable y práctica de entrevista con comentarios |
+| Historial | Reapertura de adaptaciones, versiones y comparación entre ellas |
+| Biblioteca | Ejemplos anonimizados, con vista previa y consentimiento |
+| Revisión del CV | Comprobaciones por reglas, sin diccionario ortográfico |
+| Administración | Métricas, registros, invitaciones, carreras y plantillas |
 
-## Backend
+## Cómo funciona
 
-### Flujo de adaptación
+### Agentes
 
 `AdaptationPipelineService` coordina estos módulos:
 
 1. `OfferAnalyzer`: extrae puesto, empresa, idioma, requisitos obligatorios y
    deseables, palabras clave ATS y responsabilidades.
-2. `CVAnalyzer`: analiza el texto que el pipeline ya pasó por `RegexMasker` y
-   devuelve perfil, secciones, habilidades y evidencias.
-3. `SectionRewriter`: propone cambios con fragmento original exacto y fuente.
+2. `CVAnalyzer`: analiza el texto ya enmascarado y devuelve perfil, secciones,
+   habilidades y evidencias.
+3. `RuleComparator`: compara requisitos y evidencia sin usar el modelo.
+4. `SectionRewriter`: propone cambios con el fragmento original exacto y su fuente.
    Descarta fragmentos inexistentes, ambiguos, solapados o que eliminen marcadores
    de privacidad.
-4. `ChangeVerifier`: asigna niveles 0 a 3. En modo `moderado` se proponen niveles
-   0 y 1; en modo `estricto`, solo nivel 0. Los niveles no aceptables pueden
-   reintentarse hasta dos veces; si siguen sin cumplir, quedan bloqueados.
+5. `ChangeVerifier`: asigna niveles de fidelidad de 0 a 3. En modo `moderado` se
+   proponen los niveles 0 y 1; en `estricto`, solo el 0. Lo que no cumple se
+   reintenta hasta dos veces y, si sigue igual, queda bloqueado.
 
-Los contratos de entrada y salida se validan con Pydantic. Las llamadas usan
-`LLMPort` por inyección; Gemini es el proveedor principal y Groq el respaldo. Las
-claves no se almacenan en el código. Los prompts de análisis, reescritura,
-verificación y corrección están en `backend/agente_cv/services/prompts/`.
+El agente principal que coordina es determinista; los modelos se usan en los
+subagentes. Gemini es el proveedor principal y Groq el respaldo. Cada subagente
+tiene un límite de 30 segundos y la ejecución completa, de 3 minutos. Los
+contratos de entrada y salida se validan con Pydantic y los prompts están en
+`backend/agente_cv/services/prompts/`.
 
-`RegexMasker` está integrado en el pipeline antes de las llamadas al LLM. Detecta
-correos, algunos teléfonos peruanos, DNI de ocho dígitos y nombres precedidos por
-etiquetas como `Nombre:`. Es una protección parcial basada en patrones, no una
-garantía de anonimización; puede dejar datos personales sin detectar. El endpoint
-`/api/adaptar` recibe texto JSON. T08 añade rutas separadas para archivos PDF/DOCX.
+### Respuestas declaradas
 
-### API disponible
+Cuando el CV no demuestra un requisito, la aplicación pregunta. Con el botón
+**Adaptar con mis respuestas**:
 
-- `GET /api/health`: comprobación básica de disponibilidad.
-- `POST /api/adaptar`: recibe `cv_texto`, `oferta_texto` y, opcionalmente,
-  `rigor` (`moderado` o `estricto`) e `idioma` (`es` o `en`). Devuelve eventos SSE
-  con estados del análisis, reescritura, verificación y resultado. Requiere un
-  Bearer JWT válido.
-- T08 define `POST /api/v1/cvs`, `GET /api/v1/cvs`, `GET /api/v1/cvs/{cv_id}` y
-  `DELETE /api/v1/cvs/{cv_id}` para gestionar CV. Requieren Bearer JWT y limitan
-  el acceso al propietario.
-- T14 añade `POST /api/v1/adaptaciones` (archivo PDF/DOCX y progreso SSE),
-  `GET /api/v1/adaptaciones/{adaptacion_id}`, `PATCH` para aprobar o rechazar
-  cada cambio y `POST /api/v1/adaptaciones/{adaptacion_id}/exportar` (PDF/DOCX).
-  Los recursos se aíslan por propietario; la API oculta los puntajes mientras
-  RN09 no esté validada.
-- T05 añade `POST /api/v1/auth/registro`, `POST /api/v1/auth/login` y
-  `GET /api/v1/auth/me`. El registro requiere código de invitación vigente.
-  Los administradores pueden crear, consultar y revocar códigos; la cuenta
-  autenticada puede eliminarse con `DELETE /api/v1/auth/cuenta`.
+- La IA redacta solo con los hechos escritos en la respuesta. Una respuesta que
+  mezcla cosas distintas puede dar hasta tres líneas.
+- Cada línea se verifica. Se bloquea si añade una tecnología que la persona no
+  escribió, pierde un dato protegido o pierde un tiempo indicado.
+- Cada línea propone dónde va (un cargo, un proyecto, «Habilidades» o «Información
+  adicional»). La persona lo cambia con la lista **Se añadirá en**.
+- Los requisitos respondidos aparecen como «Declarado por ti». Una declaración no
+  cuenta como evidencia del CV original.
+- Nada entra en el CV sin aprobación.
 
-`/api/adaptar` aplica un límite en memoria de 10 solicitudes por minuto y
-dirección IP. Requiere autenticación JWT. Si `API_ACCESS_TOKEN` está configurado,
-también exige el encabezado `X-API-Access-Token`; este secreto compartido no
-sustituye la identidad del usuario. El límite en memoria tampoco coordina varias
-instancias del servicio.
+La IA puede cambiar matices al redactar, por lo que cada línea debe leerse antes de
+aprobarla.
 
-`/api/adaptar` permanece como compatibilidad sin persistencia. El flujo v1
-persistido está cubierto con pruebas de API sobre SQLite y un pipeline simulado.
-El recorrido del frontend también se probó contra FastAPI y un proveedor real
-con SQLite. El contrato está en `backend/CONTRATO_API_V1.md`.
+### Comparación de requisitos (RN09)
 
-### Datos y documentos
+Pondera requisitos obligatorios (60 %), deseables (25 %), nivel o experiencia
+(7.5 %) y formación (7.5 %). Solo participan las categorías que la oferta incluye y
+los pesos activos se normalizan a 100 %. Los requisitos se comparan por
+coincidencia literal con límites de palabra; si solo se mencionan algunos términos,
+se indica «Mencionado en parte». Estudiar una carrera no cuenta como haberla
+terminado.
 
-Hay modelos SQLAlchemy, repositorio, parser PDF/DOCX, exportador PDF/DOCX y
-migraciones Alembic. T08 añade rutas para cargar, listar, consultar y borrar
-CV PDF/DOCX, con extracción de texto, enmascaramiento y almacenamiento del archivo
-original y del mapa reversible cifrados con Fernet. La ruta de análisis puede usar
-el texto enmascarado; la restauración del mapa se reserva para exportación.
+Para nivel y experiencia, cumplir o superar vale 100, un nivel (o un año) por
+debajo vale 50 y una diferencia mayor vale 0. Sin evidencia explícita, el requisito
+queda indeterminado, se formula una pregunta y el puntaje final queda nulo. El
+cálculo es preliminar y **ninguna pantalla ni ruta muestra el puntaje**.
 
-T05 conecta autenticación con JWT y protege `/api/adaptar`, las rutas T08 y el
-flujo T14. Al cargar un CV se ocultan el nombre y el correo de la cuenta, y
-`RegexMasker` reconoce correos, teléfonos, documentos, direcciones etiquetadas,
-fechas de nacimiento y enlaces personales. Es una protección parcial, no una
-garantía de anonimización, y los CV cargados antes conservan su enmascarado. El
-frontend envía el archivo y la oferta al flujo persistido y presenta el
-progreso, la revisión y la exportación.
+## Estructura del repositorio
 
-No se ha verificado PostgreSQL en vivo, Neon, Render ni Cloudflare Pages. La
-migración `0002` cifra archivos originales existentes y requiere `CV_MASK_KEY`
-cuando ya hay CV en la base de datos. No permite bajar de versión mientras queden
-CV, porque hacerlo volvería a almacenar originales en texto plano.
+```text
+backend/
+  agente_cv/
+    adapters/       LLM, lectura y exportación de documentos, enmascarado, base de datos
+    api/            Rutas FastAPI y eventos SSE
+    core/           Autenticación y seguridad
+    db/             Modelos y sesiones SQLAlchemy
+    ports/          Contratos de LLM, documentos, repositorio y enmascarado
+    schemas/        Contratos Pydantic
+    services/       Agentes, orquestador, versiones, cupos, trazas
+      prompts/      Instrucciones de los modelos
+  migrations/       Migraciones Alembic
+  tests/            Pruebas del backend
+  main.py           Aplicación FastAPI
+src/
+  components/       Componentes React
+  pages/            Pantallas
+  services/         Clientes de la API
+tests/              Pruebas del frontend
+Cronograma/         Hoja de ruta, reparto y matriz de cobertura
+compose.yaml        PostgreSQL y API con Docker
+```
 
-## Requisitos
+Tecnologías: FastAPI, SQLAlchemy, Alembic, Pydantic, ReportLab y python-docx en el
+backend; React 19 y Vite en el frontend.
 
-- Python 3.12 es la versión objetivo del proyecto.
-- Node.js y npm para el frontend.
-- Claves de Gemini o Groq para usar proveedores reales. Las pruebas usan dobles
-  simulados y no consumen cuota de LLM.
+## Instalación y ejecución local
 
-Las dependencias Python se declaran en `backend/requirements.txt` y las
-dependencias de pruebas en `backend/requirements-dev.txt`. Los archivos
-`requirements-nunez*.txt` se conservan para la entrega original del módulo de
-documentos y persistencia.
+### Requisitos
 
-## Configuración y ejecución local
+- Python 3.12 (el que usa la integración continua) o 3.14 (probado en local).
+- Node.js 22.12 o superior (probado con 24) y npm.
+- Una clave de Gemini o de Groq para usar la IA. Las pruebas usan dobles y no
+  consumen cuota.
 
-### Backend
+### 1. Backend
 
-Desde PowerShell, en la raíz del repositorio:
+En PowerShell, desde la raíz del repositorio:
 
 ```powershell
 cd backend
-py -3.12 -m venv .venv
+py -3.12 -m venv .venv          # o: py -3.14 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements-dev.txt
 Copy-Item .env.example .env
 ```
 
-Edita `backend/.env` y añade las claves necesarias:
-
-```dotenv
-DATABASE_URL=sqlite:///./agentecv.db
-GEMINI_API_KEY=
-GROQ_API_KEY=
-GEMINI_MODEL=gemini-3.5-flash-lite
-GROQ_MODEL=openai/gpt-oss-120b
-ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
-API_ACCESS_TOKEN=
-CV_MASK_KEY=
-JWT_SECRET_KEY=
-JWT_ACCESS_TOKEN_MINUTES=30
-```
-
-No uses valores reales de claves en `.env.example` ni los subas al repositorio.
-Si ya existe `backend/.env`, actualiza también allí `GEMINI_MODEL` a
-`gemini-3.5-flash-lite`; copiar el ejemplo no reemplaza un `.env` existente. Con
-las dependencias instaladas, genera una clave Fernet para `CV_MASK_KEY` y
-consérvala de forma estable. No la cambies mientras haya CV cifrados:
+Genera dos claves y escríbelas en `backend/.env`:
 
 ```powershell
+# CV_MASK_KEY: cifra los CV. Consérvala; sin ella no se recuperan.
 python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-```
-
-Configura la clave en `backend/.env` antes de cargar CV. Para bases de datos con
-CV previos, configúrala antes de ejecutar la migración `0002`.
-
-Genera también `JWT_SECRET_KEY` con un valor aleatorio y privado:
-
-```powershell
+# JWT_SECRET_KEY: firma las sesiones.
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-No uses el valor de ejemplo ni subas estas claves al repositorio. En desarrollo,
-el frontend conecta por defecto con `http://127.0.0.1:8000`. Si la API escucha en
-otra dirección, configura `VITE_API_URL` en el entorno de Vite. El login y el
-registro usan la API, sin sesiones de demostración.
+Añade también `GEMINI_API_KEY` o `GROQ_API_KEY`. No subas `.env` ni claves reales al
+repositorio.
 
-Después inicia la API desde `backend/`:
+Crea las tablas e inicia la API:
 
 ```powershell
 python -m alembic upgrade head
 python main.py
 ```
 
-La API escucha por defecto en `http://127.0.0.1:8000`. Si no hay proveedor LLM
-configurado, las llamadas a `/api/adaptar` no podrán generar resultados.
+La API queda en `http://127.0.0.1:8000` y su documentación en
+`http://127.0.0.1:8000/docs`.
 
-El registro requiere una invitación. En una instalación nueva:
+### 2. Frontend
 
-```powershell
-python bootstrap_admin.py --invitacion        # código de un uso, válido 7 días
-# registra tu cuenta en la aplicación con ese código
-python bootstrap_admin.py persona@example.com # la convierte en administradora
-```
-
-Confirma escribiendo el correo exacto cuando se solicite. Sirve con SQLite y con
-PostgreSQL, y ambos pasos se rechazan cuando ya existe un administrador. Con
-Compose se ejecuta dentro del contenedor:
-`docker compose exec api python bootstrap_admin.py --invitacion`. Las siguientes
-invitaciones se gestionan en la pantalla `/admin`.
-
-Si la API queda detrás de un proxy, define `FORWARDED_ALLOW_IPS` con la dirección
-de ese proxy para que los límites por dirección vean la de cada cliente.
-
-### PostgreSQL local con Docker Compose
-
-Desde la raíz, crea `.env` a partir de `compose.env.example`, reemplaza los
-valores de ejemplo y configura claves privadas para `CV_MASK_KEY` y
-`JWT_SECRET_KEY`. La clave Fernet puede generarse desde el entorno virtual del
-backend con el comando anterior. Con Docker Desktop activo:
-
-```powershell
-docker compose config --quiet
-docker compose up --build
-```
-
-Compose inicia PostgreSQL y la API; la API ejecuta las migraciones al arrancar.
-La configuración se validó con `docker compose config --quiet`, pero la
-ejecución de contenedores y la conexión a PostgreSQL siguen pendientes de
-verificación en un entorno con Docker disponible.
-
-### Frontend
-
-Desde la raíz del repositorio:
+En otra terminal, desde la raíz:
 
 ```powershell
 npm install
 npm run dev
 ```
 
-La aplicación de desarrollo de Vite queda disponible normalmente en
-`http://localhost:5173`.
+La aplicación queda en `http://localhost:5173` y en desarrollo se conecta a
+`http://127.0.0.1:8000`. Para otra dirección, define `VITE_API_URL`.
 
-Para servir una compilación del frontend, define `VITE_API_URL` con la URL base
-de FastAPI antes de ejecutar `npm run build`. Incluye el origen del frontend
-en `ALLOWED_ORIGINS` del backend si se sirven desde direcciones distintas.
-Por ejemplo, en PowerShell para una vista previa local:
+### 3. Primer usuario y administrador
+
+El registro requiere invitación. En una instalación nueva, desde `backend`:
+
+```powershell
+python bootstrap_admin.py --invitacion        # código de un uso, válido 7 días
+# Regístrate en la aplicación con ese código.
+python bootstrap_admin.py persona@example.com # convierte esa cuenta en administradora
+```
+
+El segundo comando pide escribir el correo exacto. Ambos se rechazan cuando ya
+existe un administrador; las siguientes invitaciones se crean en `/admin`.
+
+### Compilación del frontend
 
 ```powershell
 $env:VITE_API_URL = 'http://127.0.0.1:8000'
@@ -250,64 +205,182 @@ npm run build
 npm run preview -- --host 127.0.0.1
 ```
 
-Para ese ejemplo, incluye `http://127.0.0.1:4173` en `ALLOWED_ORIGINS`
-y reinicia FastAPI.
+Añade `http://127.0.0.1:4173` a `ALLOWED_ORIGINS` y reinicia la API.
 
-### Evaluación manual del LLM
+### PostgreSQL con Docker Compose
 
-`backend/evaluacion_llm.py` usa dos casos sintéticos. Por defecto ejecuta tres
-repeticiones por caso y puede consumir varias llamadas y cuota. Solo ejecútalo con
-`--confirmar-llamadas-externas`. Para una prueba de bajo consumo, `--repeticiones 1`
-ejecuta cada caso una vez; esta opción no completa el criterio de tres repeticiones
-de T26. El primer informe, `backend/evaluacion_llm_resultados_2026-12-01.json`,
-registra el rechazo de Gemini al enum numérico `nivel_fidelidad`. El esquema se
-cambió a entero con límites 0..3 y el SDK local lo acepta. En una nueva prueba
-real de una repetición por caso, ambos casos completaron y no se observó el error
-de enum. El informe actualizado está en
-`backend/evaluacion_llm_resultados_2026-12-01_esquema_corregido.json`; no registra
-qué proveedor respondió cada llamada porque se generó antes de añadir la
-trazabilidad. La evaluación completa posterior está en
-`backend/evaluacion_llm_resultados_2026-12-01_completa_v2.json`: tres repeticiones
-por caso y seis ejecuciones completadas. Registra 40 llamadas lógicas al adaptador;
-en 13 Gemini respondió HTTP 429 y Groq completó los respaldos. Se propusieron ocho
-cambios, ninguno bloqueado, con cuatro reintentos del verificador. Los informes
-nuevos registran proveedor, modelo, esquema y resultado por intento, sin guardar
-prompts ni respuestas crudas. Una prueba directa separada pidió diez palabras a
-Gemini `gemini-3.5-flash-lite` y recibió nueve; esa prueba no cuenta como repetición
-del pipeline. El informe se generó antes de integrar T11 y conserva el puntaje
-ATS como `null`; el comparador actual ofrece únicamente un resultado preliminar.
-El evaluador ahora genera informes versión 3: registra por repetición el puntaje
-preliminar, requisitos cumplidos e indeterminados y brechas, y agrega promedio,
-mínimo y máximo por caso. Mantiene `puntaje_ats: null` hasta validar RN09; no se
-regeneró el informe histórico ni se hicieron nuevas llamadas externas.
+Crea `.env` en la raíz a partir de `compose.env.example`, cambia los valores de
+ejemplo y, con Docker Desktop activo:
 
-## Carta, entrevista e historial
+```powershell
+docker compose config --quiet
+docker compose up --build
+docker compose exec api python bootstrap_admin.py --invitacion
+```
 
-Con la propuesta abierta, el enlace «Preparar carta y entrevista» lleva a
-`/preparacion`: carta de presentación editable (requiere decidir todos los
-cambios) y práctica de entrevista con comentarios. El historial y la comparación
-de versiones se usan desde la pantalla de historial. Detalle en el
-[contrato](backend/CONTRATO_API_V1.md).
+La integración continua valida este archivo, construye la imagen y aplica las
+migraciones en PostgreSQL 16. Levantar Compose completo en un equipo no se ha
+probado.
 
-## Cambiar la clave de cifrado
+## Variables de entorno
 
-`CV_MASK_KEY` cifra los CV, sus mapas y las cartas. Desde `backend`, con la API
-detenida y una copia de seguridad de la base:
+### Backend (`backend/.env`)
 
-1. En el entorno, define `CV_MASK_KEY_ANTERIOR` con la clave actual y
-   `CV_MASK_KEY` con la nueva.
+| Variable | Obligatoria | Uso | Valor por defecto |
+| --- | --- | --- | --- |
+| `CV_MASK_KEY` | Sí | Clave Fernet que cifra CV, mapas y cartas | — |
+| `JWT_SECRET_KEY` | Sí | Firma de las sesiones | — |
+| `GEMINI_API_KEY` | Una de las dos | Proveedor principal | — |
+| `GROQ_API_KEY` | Una de las dos | Proveedor de respaldo | — |
+| `DATABASE_URL` | No | SQLite o PostgreSQL | `sqlite:///./agentecv.db` |
+| `GEMINI_MODEL` | No | Modelo de Gemini | `gemini-3.5-flash-lite` |
+| `GROQ_MODEL` | No | Modelo de Groq | `openai/gpt-oss-120b` |
+| `ALLOWED_ORIGINS` | En despliegue | Direcciones del frontend, separadas por comas | las locales de Vite |
+| `JWT_ACCESS_TOKEN_MINUTES` | No | Duración de la sesión | `30` |
+| `API_ACCESS_TOKEN` | No | Secreto adicional de la ruta antigua `/api/adaptar`; déjalo vacío para usar la interfaz | vacío |
+| `PORT` | No | Puerto de la API | `8000` |
+| `LIMITE_DIARIO_UTC_OFFSET` | No | Zona horaria con la que se cuenta el día | `-5` |
+| `LLM_TIMEOUT_PROVEEDOR_SEGUNDOS` | No | Espera antes de pasar al respaldo | `14` |
+| `FORWARDED_ALLOW_IPS` | Detrás de un proxy | Proxy de confianza para ver la dirección de cada cliente | — |
+
+### Frontend
+
+| Variable | Uso |
+| --- | --- |
+| `VITE_API_URL` | Dirección base de la API. Obligatoria al compilar. |
+
+## Guía de uso
+
+1. **Regístrate** con un código de invitación.
+2. En **Subir CV**, carga un PDF o DOCX (hasta 5 MB), pega la oferta o su enlace y
+   ajusta las opciones.
+3. Sigue el **progreso**. Si un proveedor tarda, se avisa del reintento o del
+   cambio al respaldo.
+4. En **Aprobar**, decide cada cambio. Los bloqueados no se pueden aprobar.
+5. Responde las **preguntas de aclaración** con lo que sea cierto, pulsa
+   **Adaptar con mis respuestas**, revisa el lugar de cada línea y apruébala.
+6. Con todos los cambios decididos, elige plantilla y formato y **descarga**.
+7. Opcional: **carta y entrevista**, **historial**, **revisión del CV** y
+   **biblioteca**.
+
+| Ruta | Pantalla |
+| --- | --- |
+| `/login`, `/registro` | Acceso |
+| `/subir-cv`, `/progreso`, `/aprobar` | Flujo principal |
+| `/preparacion` | Carta y entrevista |
+| `/historial`, `/mis-datos` | Versiones y datos de la cuenta |
+| `/ofertas` | Ofertas guardadas y orden |
+| `/biblioteca` | Ejemplos anonimizados |
+| `/adaptaciones/:id/revision` | Revisión del CV |
+| `/admin` | Administración |
+
+## API
+
+El detalle de peticiones, eventos y errores está en el
+[contrato de la API](backend/CONTRATO_API_V1.md).
+
+| Grupo | Rutas |
+| --- | --- |
+| Salud y cupo | `GET /api/health`, `GET /api/v1/uso-diario` |
+| Autenticación | `/api/v1/auth/registro`, `/login`, `/me`, `/cuenta` |
+| CV | `/api/v1/cvs` |
+| Adaptaciones | `/api/v1/adaptaciones` y, por adaptación, `/cambios`, `/respuestas`, `/redactar`, `/exportar` |
+| Historial | `GET /api/v1/adaptaciones`, `/comparar`, `/{id}/versiones` |
+| Carta, entrevista y revisión | `/api/v1/adaptaciones/{id}/carta`, `/entrevista`, `/revision` |
+| Ofertas | `/api/v1/ofertas`, `/api/v1/ofertas/lote`, `/api/v1/ranking` |
+| Catálogo y biblioteca | `/api/v1/carreras`, `/api/v1/plantillas`, `/api/v1/biblioteca` |
+| Administración | `/admin/invitaciones`, `/admin/carreras`, `/admin/plantillas`, `/admin/registros`, `/admin/metricas` |
+| Compatibilidad | `POST /api/adaptar`: texto en JSON, sin persistencia; la interfaz no la usa |
+
+Salvo salud, registro y login, las rutas requieren `Authorization: Bearer`. Cada
+persona solo accede a sus recursos; las rutas `/admin` exigen rol administrador.
+
+## Límites
+
+| Límite | Valor |
+| --- | --- |
+| Adaptaciones, cartas y entrevistas | 10 al día de cada tipo, por cuenta |
+| Redacciones de respuestas | 3 por adaptación, hasta 20 respuestas cada una; no gastan cupo diario |
+| Líneas por respuesta | 3 |
+| Solicitudes que usan la IA o cargan archivos | 10 por minuto |
+| Lecturas | 120 por minuto |
+| Inicio de sesión | 10 intentos por cuenta cada 5 minutos |
+| Ofertas en un lote | 5 |
+| Tamaño del CV | 5 MB |
+| Tiempo | 30 s por subagente y 3 min por ejecución |
+
+Los límites por minuto viven en memoria: se reinician con la API y no se comparten
+entre varias instancias. Las cuotas gratuitas de Gemini y Groq son aparte.
+
+## Privacidad y seguridad
+
+- El archivo original, el mapa de enmascarado y las cartas se cifran con
+  `CV_MASK_KEY`.
+- Antes de llamar al modelo se ocultan nombre y correo de la cuenta, correos,
+  celulares peruanos, teléfonos y documentos etiquetados, DNI de 8 dígitos,
+  direcciones etiquetadas, fechas de nacimiento, enlaces personales y nombres
+  precedidos por `Nombre:`.
+- **No es anonimización completa.** Otro nombre, una dirección sin etiqueta u otros
+  identificadores pueden llegar al proveedor. En la capa gratuita de Google, los
+  textos enviados pueden usarse para mejorar sus productos.
+- Los ejemplos de la biblioteca se anonimizan sin mapa reversible y, una vez
+  aprobados, no se pueden retirar. La anonimización es por reglas y puede ser
+  incompleta.
+- La lectura de ofertas por enlace solo admite direcciones web públicas y valida
+  cada redirección, con límites de tiempo y tamaño. No ejecuta JavaScript.
+- Los registros guardan metadatos: no contienen CV, prompts, respuestas,
+  contraseñas ni tokens.
+- Borrar la cuenta borra sus datos, salvo los ejemplos ya publicados en la
+  biblioteca.
+
+### Cambiar la clave de cifrado
+
+Desde `backend`, con la API detenida y una copia de la base:
+
+1. Define `CV_MASK_KEY_ANTERIOR` con la clave actual y `CV_MASK_KEY` con la nueva.
 2. `python rotar_clave.py` comprueba que todo se descifra y no guarda nada.
 3. `python rotar_clave.py --aplicar` guarda los cambios.
 4. Arranca la API con la clave nueva y elimina `CV_MASK_KEY_ANTERIOR`.
 
-Si algún dato no se descifra, no se cambia nada. Conserva la clave anterior
-mientras existan copias de seguridad cifradas con ella.
+Si algo no se descifra, no se cambia nada. Conserva la clave anterior mientras
+existan copias de seguridad cifradas con ella. La migración `0002` cifra los
+archivos existentes y no permite volver atrás mientras queden CV.
 
-## Detección de invenciones (RNF09)
+## Pruebas y mediciones
 
-`backend/evaluacion_verificador.py` evalúa el verificador con 30 casos
-sintéticos (20 invenciones y 10 textos fieles). No llama a nadie sin
-`--ejecutar`:
+```powershell
+cd backend
+python -m pytest tests -q
+cd ..
+npm test
+npm run lint
+npm run build
+```
+
+| Comprobación | Resultado el 04/12/2026 |
+| --- | --- |
+| Pruebas del backend | La suite local pasa 315 pruebas en Python 3.14; la integración continua las ejecuta en 3.12 |
+| Pruebas del frontend | 5 |
+| Lint y build | Correctos |
+| PostgreSQL | La integración continua aplica las migraciones en PostgreSQL 16 y construye la imagen Docker; las pruebas no recorren la aplicación sobre PostgreSQL |
+| Navegador | Recorridos en Chromium con SQLite temporal e IA simulada, a 320 y 1280 px |
+| Cobertura del backend | 89 % de líneas y ramas, medida con 261 pruebas |
+
+La integración continua ([backend.yml](.github/workflows/backend.yml)) solo cubre el
+backend; el frontend se comprueba en local.
+
+Cobertura:
+
+```powershell
+cd backend
+python -m coverage run --branch --source=agente_cv -m pytest -q
+python -m coverage report
+```
+
+### Detección de invenciones (RNF09)
+
+`backend/evaluacion_verificador.py` evalúa el verificador con 30 casos sintéticos
+(20 invenciones y 10 textos fieles). No llama a ningún proveedor sin `--ejecutar`:
 
 ```powershell
 cd backend
@@ -321,178 +394,146 @@ Medición del 03/12/2026, una repetición por caso:
 | Gemini `gemini-3.5-flash-lite` | 20 de 20 | 0 de 10 | 37 |
 | Groq `openai/gpt-oss-120b` | 20 de 20 | 0 de 10 | 36 |
 
-Supera la meta del 90 % en este conjunto, que es pequeño y con invenciones
-bastante claras. No es una garantía general: en un recorrido real posterior, la
-adaptación añadió a una experiencia una herramienta que el CV solo listaba en
-habilidades, y el verificador la aceptó. Ese tipo de caso no está en el conjunto.
-Hubo errores temporales (`503`, `429` y tiempos agotados) que se repitieron.
+El conjunto es pequeño y con invenciones bastante claras, así que no es una garantía.
+En un recorrido real posterior, el verificador aceptó que se añadiera a una
+experiencia una herramienta que el CV solo listaba en habilidades. Después se agregó
+una regla por código para ese caso, comprobada con dos casos sintéticos en Gemini;
+no se repitió la medición completa. Hubo errores temporales (`503`, `429` y tiempos
+agotados).
 
-La medición anterior se hizo antes de añadir al verificador la regla sobre
-habilidades atribuidas a otra sección. Esa regla se aplica además por código; con
-Gemini se comprobó en dos casos sintéticos y no se repitió la medición completa.
+### Evaluación del pipeline (T26)
 
-## Estado tras la actualización del 03/12/2026
+`backend/evaluacion_llm.py` usa dos casos sintéticos y solo llama a los proveedores
+con `--confirmar-llamadas-externas`; `--repeticiones 1` gasta menos cuota. La
+evaluación de tres repeticiones por caso
+(`backend/evaluacion_llm_resultados_2026-12-01_completa_v2.json`) completó seis
+ejecuciones con 40 llamadas; en 13, Gemini respondió `429` y Groq completó el
+respaldo. Es anterior al comparador actual.
 
-Se añadieron límites de tiempo (RN10), cupo diario (RN11), trazas por `trace_id`
-(RN16), enmascarado de la oferta y de más variantes, versiones por decisión,
-explicación por requisito, opciones de adaptación y respuesta a preguntas, todo en
-el backend. Requiere `python -m alembic upgrade head` (migración `0006`).
+## Despliegue
 
-Verificado: 171 pruebas, lint, build y un recorrido en navegador (Chromium) desde
-el registro hasta la carta y la entrevista, con SQLite temporal y LLM simulado,
-sin desbordes a 390 y 320 px. Con proveedor real y CV sintético se probó por API
-el recorrido adaptación, exportación, carta y entrevista (solo Gemini).
+> **Guía todavía no ejecutada.** No hay ningún entorno en la nube. Tras desplegar,
+> hay que recorrer el flujo completo antes de darlo por válido.
 
-El enmascarado reconoce correos, celulares peruanos, teléfonos y documentos
-etiquetados, DNI de 8 dígitos, direcciones etiquetadas, perfiles de LinkedIn y
-GitHub y nombres precedidos por `Nombre:`. No reconoce nombres sin etiqueta ni
-otros identificadores: no es anonimización completa.
+Plan previsto (T20): **Neon** para PostgreSQL, **Render** para la API y
+**Cloudflare Pages** para la web. Las claves se escriben en cada panel, nunca en el
+repositorio.
 
-Pendientes y responsables: [reparto final](Cronograma/REPARTO_FINAL.md) y
-[matriz de cobertura](Cronograma/MATRIZ_COBERTURA.md).
+### 1. Base de datos en Neon
 
-## Estado al 04/12/2026
+Crea un proyecto y copia la cadena `postgresql://...`. La aplicación la adapta al
+controlador `psycopg` y exige TLS.
 
-Se integraron las ramas de Albano (historial, mis datos, opciones y preguntas) y
-Nuñez (carreras, plantillas, biblioteca y revisión). Las tareas de Cruz (ofertas,
-enlaces y ranking) y de Centeno (administración, métricas, registros y avisos de
-reintento) se completaron en `Valencia`. No hay migraciones nuevas.
+### 2. Claves de producción
 
-Verificado ese día antes de la auditoría: 261 pruebas backend, 5 pruebas de frontend, lint, build y un recorrido
-en Chromium con SQLite temporal y LLM simulado por ofertas, historial, mis datos,
-administración, catálogo, biblioteca, revisión y descarga con plantilla, sin
-desbordes a 320, 390 y 1280 px. La lectura de enlaces no se probó contra sitios
-reales y el cambio de proveedor ante un cuelgue se midió con un doble a escala 1:100.
+Genera una `CV_MASK_KEY` y una `JWT_SECRET_KEY` nuevas con los comandos de la
+instalación. Guarda la primera en un lugar seguro.
 
-Cobertura de líneas y ramas del backend: 89 % (coverage 7.18.0):
+### 3. API en Render
+
+Crea un **Web Service** desde el repositorio:
+
+| Campo | Valor |
+| --- | --- |
+| Rama | `main` |
+| Root Directory | `backend` |
+| Runtime | Docker |
+| Docker Command | `sh -c "python -m alembic upgrade head && python main.py"` |
+
+Variables: `DATABASE_URL`, `CV_MASK_KEY`, `JWT_SECRET_KEY`, `GEMINI_API_KEY`,
+`GROQ_API_KEY`, `GEMINI_MODEL`, `GROQ_MODEL`. Render asigna `PORT`.
+
+### 4. Web en Cloudflare Pages
+
+| Campo | Valor |
+| --- | --- |
+| Build command | `npm run build` |
+| Output directory | `dist` |
+| `VITE_API_URL` | dirección `https://....onrender.com` de la API |
+| `NODE_VERSION` | `22` |
+
+Si no se puede conectar el repositorio, compila en local con `VITE_API_URL` definida
+y sube `dist` con **Direct Upload**.
+
+Alternativa: servir la web como **Static Site** de Render, con los mismos comando y
+carpeta, y una regla *Rewrite* de `/*` a `/index.html`.
+
+### 5. Conectar y crear el administrador
+
+1. En Render, añade `ALLOWED_ORIGINS` con la dirección de la web.
+2. Desde tu equipo, apuntando a Neon:
 
 ```powershell
 cd backend
-python -m coverage run --branch --source=agente_cv -m pytest -q
-python -m coverage report
+$env:DATABASE_URL = '<cadena de Neon>'
+.\.venv\Scripts\python bootstrap_admin.py --invitacion
+# Regístrate en la web con el código y después:
+.\.venv\Scripts\python bootstrap_admin.py persona@example.com
+Remove-Item Env:DATABASE_URL
 ```
 
-El puntaje ATS sigue oculto. La biblioteca elimina datos por reglas y puede dejar
-identificadores; la revisión de CV no usa diccionario.
+3. Configura `FORWARDED_ALLOW_IPS` según el proxy del proveedor, para que el límite
+   de intentos sin sesión no sea común a todos los visitantes.
 
-## Auditoría y correcciones del 04/12/2026
+### Antes de abrirlo a otras personas
 
-La [auditoría completa](AUDITORIA_COMPLETA_2026-12-04.md) y la
-[auditoría de interfaz](anti-slop/audit-003-2026-12-04.md) indican qué se
-corrigió y qué queda pendiente. La dirección visual está en [DESIGN.md](DESIGN.md).
+- Un servicio gratuito de Render [se apaga tras 15 minutos sin
+  tráfico](https://render.com/docs/free) y tarda alrededor de un minuto en volver.
+- El plan gratuito de Neon tiene [límites de almacenamiento y
+  cómputo](https://neon.com/docs/introduction/plans).
+- La base de producción empieza vacía; los datos locales no se copian.
+- Usa CV inventados o informa antes de que alguien cargue el suyo: el enmascarado es
+  parcial.
 
-## Pruebas y verificaciones
+## Problemas frecuentes
 
-Ejecuta la suite del backend desde su directorio para que los imports del módulo
-`agente_cv` se resuelvan:
+| Síntoma | Causa y solución |
+| --- | --- |
+| No puedo registrarme | Falta un código de invitación vigente. En una instalación nueva, `python bootstrap_admin.py --invitacion`. |
+| La web no conecta con la API | Revisa que la API esté encendida, `VITE_API_URL` y `ALLOWED_ORIGINS`. |
+| Error al cargar un CV | Falta `CV_MASK_KEY`, el archivo supera 5 MB o no es un PDF o DOCX con texto. |
+| «Alcanzaste el límite» | Se usaron las 10 ejecuciones del día; se renuevan a medianoche (UTC-5). |
+| La IA no responde | Sin clave configurada o cuota del proveedor agotada. |
+| Un enlace de oferta no se lee | Hay páginas que cargan con JavaScript; pega el texto. |
+| El PDF falla por caracteres | El PDF solo admite el alfabeto occidental; descarga en Word. |
+| Errores de columnas o tablas | Ejecuta `python -m alembic upgrade head` desde `backend`. |
 
-```powershell
-cd backend
-python -m pytest tests -q
-```
+## Pendientes y limitaciones
 
-Desde la raíz se pueden verificar sintaxis y frontend:
+- **Despliegue:** sin ejecutar ni probar en la nube. Tampoco se ha medido el
+  rendimiento.
+- **PostgreSQL:** solo se comprobaron las migraciones. La protección frente a dos
+  decisiones simultáneas no se probó allí.
+  `backend/validar_postgresql.py` está desactualizado: espera la migración `0002`.
+- **Puntaje ATS:** oculto hasta que el equipo valide RN09.
+- **Enmascarado:** por patrones e incompleto.
+- **Recuperación de contraseña:** no implementada.
+- **Ofertas por enlace:** sin JavaScript y sin pruebas contra sitios reales.
+- **Revisión del CV:** reglas básicas, sin diccionario.
+- **IA real:** la calidad de la carta, la entrevista, la carrera y las respuestas
+  declaradas se ha visto en pocos casos sintéticos.
+- **Dispositivos:** sin pruebas en teléfono físico ni con lector de pantalla.
+- **Mantenimiento:** reorganizaciones pendientes descritas en la
+  [auditoría](AUDITORIA_COMPLETA_2026-12-04.md) (puntos 16 a 20, 22, 23 y parte
+  del 24).
+- **Alcance opcional no autorizado:** inicio de sesión con Google (RF04), extensión
+  de navegador (RF09), resumen para LinkedIn (RF34) y seguimiento de postulaciones
+  (RF35).
 
-```powershell
-python -m compileall -q backend
-npm run build
-npm run lint
-```
+## Documentos del proyecto
 
-La suite local pasa 315 pruebas en Python 3.14;
-`docker compose config --quiet` validó la configuración Compose en una
-actualización anterior.
-El lint y el build frontend pasan. La rama de Albano registra un recorrido en
-Edge contra FastAPI y SQLite con un proveedor real. Las pruebas automatizadas
-usan dobles para el LLM. El CI del backend, que incluye migraciones sobre
-PostgreSQL, volvió a pasar tras desactivar SSL en la conexión de prueba.
-Quedaron dos advertencias de deprecación en
-dependencias. La evaluación histórica registró respuestas HTTP 429 en Gemini,
-con respaldo exitoso de Groq; no valida
-estabilidad general, PostgreSQL ni despliegue. Python 3.12 sigue pendiente.
-
-## Estado de integración y pendientes
-
-- **Backend disponible:** análisis, reescritura y verificación por `/api/adaptar`
-  y por T14 con archivo, eventos SSE, persistencia, decisiones y exportación;
-  adaptador Gemini/Groq y enmascaramiento regex.
-  T05 implementa registro/login JWT, validación de invitaciones, `/me` y control
-  de identidad/roles. El registro requiere código de invitación; un administrador
-  puede crear, listar y revocar códigos desde `/admin/invitaciones`.
-- **Frontend integrado:** autenticación, carga multipart, progreso SSE, consulta
-  de la propuesta, decisiones y exportación PDF/DOCX usan los endpoints v1. La
-  rama de Albano registra la prueba local con FastAPI, SQLite y un proveedor
-  real. La recuperación de contraseña aún no está implementada.
-- **Administración local:** las rutas de invitaciones requieren rol administrador.
-  `backend/bootstrap_admin.py` crea la primera invitación y promueve al primer
-  administrador. La pantalla `/admin` reúne métricas, registros,
-  invitaciones, carreras y plantillas.
-- **T08 integrado desde Nuñez:** incluye carga, listado, consulta y borrado de CV,
-  parser PDF/DOCX, `RegexMasker` y cifrado de originales y mapa reversible. Las
-  rutas usan la identidad JWT de T05. La migración cifra archivos existentes y
-  falla si falta la clave.
-- **Privacidad pendiente:** el enmascaramiento regex no detecta toda PII. Aunque
-  las rutas autentican y aíslan por propietario, no se debe cargar CV reales en
-  producción hasta validar PostgreSQL, gestión de claves, TLS y despliegue.
-- **T05 backend integrado:** registro, login, JWT, autenticación de rutas,
-  creación/listado/revocación de invitaciones y eliminación de cuenta están
-  implementados y cubiertos localmente. La primera cuenta administradora se
-  habilita con el comando local documentado arriba.
-- **T14 backend integrado localmente:** archivo, SSE, persistencia, decisiones y
-  exportación están probados con SQLite. El frontend recorrió esas rutas en Edge
-  con el backend local y un proveedor real, según la evidencia registrada en la
-  rama de Albano. Queda validar el entorno PostgreSQL y el despliegue.
-- **T11 integrado, pendiente de validación:** `RuleComparator` compara requisitos,
-  evidencia y brechas en el pipeline. Pondera 60 % requisitos obligatorios,
-  25 % deseables, 7.5 % nivel/experiencia y 7.5 % formación; redistribuye los
-  pesos de categorías que la oferta no solicita. Usa una rúbrica 100/50/0 para
-  niveles explícitos. Si falta evidencia verificable del CV para un criterio de
-  nivel/formación, deja `cumple` y el puntaje final en `null` y pide aclaración.
-  La puntuación continúa siendo preliminar hasta revisar RN09.
-- **Evaluación pendiente:** se completaron las tres repeticiones de cada caso de
-  T26 y se registró la procedencia de las llamadas. Gemini devolvió HTTP 429 en
-  13 intentos y Groq completó esos respaldos. El informe T26 mantiene el puntaje
-  ATS como `null` porque es anterior a T11; no se repitieron llamadas LLM.
-  Falta validar RN09 completa y que el equipo revise/cierre la prueba integrada
-  local reportada en la rama de Albano, además de PostgreSQL real, CI, Docker y
-  despliegue.
-- **Auditoría de interfaz:** la revisión visual detectó ocho hallazgos sin corregir.
-  Los cambios de UI esperan aprobación por número. Consulta
-  [la auditoría](anti-slop/audit-001-2026-12-01.md).
-
-`backend/Dockerfile`, `compose.yaml` y `.github/workflows/backend.yml` están
-versionados, pero no se pudieron validar localmente porque Docker Desktop no
-estaba disponible. No se ha desplegado el sistema en producción. No usar la
-experiencia actual como un servicio de producción ni cargar CV reales hasta
-validar los controles de autenticación, privacidad, almacenamiento y despliegue.
-
-## Comparador ATS (T11)
-
-El módulo `RuleComparator` realiza una comparación determinista entre el CV
-analizado y los requisitos de una oferta laboral, y se ejecuta en el pipeline.
-
-Pondera requisitos obligatorios (60 %), deseables (25 %), nivel/experiencia
-(7.5 %) y formación (7.5 %). Solo participan las categorías que la oferta
-incluye; los pesos activos se normalizan para sumar 100 %. Los requisitos
-genéricos se comparan por coincidencia literal con límites de palabra.
-
-Para nivel/experiencia y formación, la rúbrica asigna 100 si el CV cumple o
-supera el nivel, 50 si está un nivel por debajo y 0 si está dos o más niveles
-por debajo. Para años de experiencia, un año menos recibe 50; una diferencia
-mayor recibe 0. La clasificación usa únicamente niveles reconocidos de forma
-explícita. Si la oferta no permite identificar un nivel o el CV no aporta
-evidencia explícita suficiente, el requisito queda indeterminado (`cumple` y
-`puntaje` nulos), se formula una pregunta aclaratoria y el puntaje final queda
-nulo hasta resolverla.
-
-El comparador está integrado en `AdaptationPipelineService` y tiene pruebas
-unitarias de puntuación, redistribución, niveles y evidencia ausente. El
-resultado sigue siendo preliminar hasta que el equipo valide la interpretación
-completa de RN09; no debe presentarse todavía como un puntaje ATS definitivo.
+| Documento | Contenido |
+| --- | --- |
+| [Contrato de la API](backend/CONTRATO_API_V1.md) | Rutas, eventos y errores |
+| [Hoja de ruta](Cronograma/HOJA_DE_RUTA.md) | Tareas y evidencia |
+| [Matriz de cobertura](Cronograma/MATRIZ_COBERTURA.md) | Estado de cada requisito |
+| [Reparto final](Cronograma/REPARTO_FINAL.md) | Responsables |
+| [Auditoría completa](AUDITORIA_COMPLETA_2026-12-04.md) | Hallazgos y correcciones |
+| [Auditoría de interfaz](anti-slop/audit-003-2026-12-04.md) | Hallazgos visuales |
+| [Dirección visual](DESIGN.md) | Estilo de la interfaz |
+| [Registro de uso de IA](REGISTRO_USO_IA.md) | Contribuciones documentadas; no está completo hasta que cada integrante añada su parte |
 
 ## Ramas
 
-El trabajo de integración se realiza en `Valencia`. El repositorio remoto tiene
-una rama `main`; no existe una rama remota llamada `master`. La integración o
-publicación de cambios en `main` debe hacerse tras revisar el alcance y validar
-los cambios que se quieran incluir.
+El trabajo de integración se hace en `Valencia` y se publica en `main`. Cada
+integrante actualiza su rama desde `Valencia` antes de escribir código.
