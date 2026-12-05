@@ -133,7 +133,7 @@ de consultar al modelo (`tests/test_atribucion_habilidades.py`).
 | D8 | No se usa navegador sin cabeza. | Si la página no entrega texto, se pide pegarlo. |
 | D9 | Los 30 s se aplican a cada invocación. | Sin cambios. |
 | D10 | Carta y entrevista mantienen su cupo de 10 al día cada una. | Sin cambios. |
-| D11 | El agente principal sigue siendo lógica determinista, como describe el documento. | Riesgo aceptado: la cátedra podría exigir que planifique con un modelo. |
+| D11 | El agente principal sigue siendo lógica determinista, como describe el documento. | Riesgo aceptado: la cátedra podría exigir que planifique con un modelo. Confirmado el 04/12/2026: queda así y no se consultará al docente. |
 
 ## Fuera de alcance
 
