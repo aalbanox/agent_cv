@@ -225,7 +225,9 @@ export default function Ofertas() {
                     ) : (
                       <div className="postulante-acciones">
                         <button type="button" className="postulante-control postulante-primario" disabled={!cvId}
-                          onClick={() => navigate('/progreso', { state: { cvId, ofertaId: oferta.id, opciones: {} } })}>
+                          onClick={() => navigate('/progreso', {
+                            state: { cvId, ofertaId: oferta.id, opciones: {}, nombreArchivo: datos.cvs.find((cv) => cv.cv_id === cvId)?.nombre_archivo },
+                          })}>
                           Adaptar mi CV
                         </button>
                         <button type="button" className="postulante-control postulante-borde-peligro" onClick={() => setPorBorrar(oferta.id)}>Borrar</button>

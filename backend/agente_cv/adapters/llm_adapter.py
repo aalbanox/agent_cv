@@ -192,6 +192,8 @@ class LLMAdapter(LLMPort):
 
         if self.client_groq is not None:
             attempt += 1
+            if attempt > 1:
+                traza.avisar_cambio_proveedor("groq")
             inicio = time.monotonic()
             uso: list[int] = []
             try:

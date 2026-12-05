@@ -75,6 +75,8 @@ class Coordinacion:
                 logger.warning("Tiempo agotado en %s (intento %s).", agente, intento)
                 if self._restante() <= 0:
                     raise TiempoAgotado(agente, total=True) from None
+                if intento < self.limites.max_intentos:
+                    traza.avisar_reintento(agente, intento + 1)
                 continue
             except Exception:
                 traza.registrar_agente(agente, "error", _milisegundos(inicio), intento)

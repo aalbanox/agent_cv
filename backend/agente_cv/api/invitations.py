@@ -38,7 +38,7 @@ def crear_invitacion(
         codigo=data.codigo,
         usos_maximos=data.usos_maximos,
         usos_hechos=0,
-        vencimiento=data.vencimiento,
+        vencimiento=data.vencimiento.astimezone(timezone.utc),
     )
 
     db.add(invitacion)

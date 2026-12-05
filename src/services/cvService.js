@@ -9,6 +9,9 @@ const PROGRESS_STAGES = {
   verificando: 3,
 };
 
+// Informan un reintento o el cambio al proveedor de respaldo sin avanzar de etapa.
+const AVISOS_PROGRESO = new Set(['reintento', 'cambio_proveedor']);
+
 const requiredString = (value, label) => {
   if (typeof value !== 'string' || !value.trim()) {
     throw new Error(`La API devolvió un cambio sin ${label}.`);
@@ -125,6 +128,11 @@ export const ejecutarOptimizacionCV = async ({ solicitud, onProgress, signal }) 
         status: payload.status,
         message: 'La propuesta está lista para revisar.',
       });
+      return;
+    }
+
+    if (AVISOS_PROGRESO.has(payload.status)) {
+      onProgress?.({ status: payload.status, aviso: typeof payload.message === 'string' ? payload.message : '' });
       return;
     }
 

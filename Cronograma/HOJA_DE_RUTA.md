@@ -24,6 +24,8 @@
 
 ## Orden de trabajo actual
 
+> **Actualización del 04/12/2026:** integradas las ramas `albano` y `Nuñez`; las tareas de `Cruz` y `Centeno` del reparto se completaron en `Valencia`. 257 pruebas backend, 5 de frontend, lint, build y recorrido en navegador con SQLite y LLM simulado. Pendiente: revisión del equipo, decisión sobre publicar el puntaje, Docker, PostgreSQL local y despliegue.
+
 1. **Primero: funcionamiento local.** El flujo de carga, SSE, decisiones y exportación ya está conectado a FastAPI/SQLite; revisar la evidencia registrada, resolver fallas pendientes y cerrar T19 con el equipo.
 2. **Después: proveedores reales.** Probar LLM cuando haya claves y cuota disponibles; registrar errores sin usar CV reales.
 3. **Al final: portabilidad y despliegue.** Arrancar Compose, validar migraciones en PostgreSQL y realizar despliegue solo después de aprobar el recorrido local.

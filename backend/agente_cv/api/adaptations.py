@@ -318,7 +318,12 @@ def _transmitir(
 
     async def stream() -> AsyncGenerator[str, None]:
         queue: asyncio.Queue[dict | None] = asyncio.Queue()
-        collector = traza.RecolectorTraza()
+        loop = asyncio.get_running_loop()
+        collector = traza.RecolectorTraza(
+            lambda aviso: loop.call_soon_threadsafe(
+                queue.put_nowait, {**aviso, "trace_id": trace_id}
+            )
+        )
         started = time.monotonic()
 
         async def progress(stage: str, message: str) -> None:

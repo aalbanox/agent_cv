@@ -14,4 +14,6 @@
 .catalogo-lista li { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-light); padding: 8px 0; }
 .catalogo-lista li div, .catalogo-acciones { display: flex; flex-wrap: wrap; gap: 8px; }
 .catalogo-error { color: #9c2020; }
+.catalogo-main a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent-forest); }
+.catalogo-main a:focus-visible { outline: 2px solid var(--accent-forest); outline-offset: 3px; }
 .catalogo-nota { font-size: 14px; color: var(--ink-secondary); }

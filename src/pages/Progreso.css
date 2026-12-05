@@ -300,3 +300,12 @@
     flex-direction: column;
   }
 }
+
+.progreso-aviso {
+  margin: 0 0 12px;
+  color: var(--ink-primary);
+}
+
+.progreso-aviso:empty {
+  margin: 0;
+}

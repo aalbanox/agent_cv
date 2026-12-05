@@ -114,6 +114,13 @@ data: {"status":"analizando","message":"Analizando oferta y CV..."}
 
 Estados de progreso: `iniciando`, `analizando`, `reescribiendo`, `verificando`.
 
+Dos eventos informan sin avanzar de etapa (RF38, RF39), con `message` y `trace_id`:
+
+- `reintento`: un subagente agotó su plazo y se intenta de nuevo; añade `agente` e `intento`.
+- `cambio_proveedor`: el proveedor principal falló o respondió mal y se usa el de respaldo; añade `agente` y `proveedor`.
+
+Si ya hay un análisis guardado para el mismo CV y texto de oferta, se reutiliza y no se vuelve a llamar a los analizadores.
+
 Evento final:
 
 ```json
@@ -425,3 +432,43 @@ Rutas con JWT, sin llamadas a modelos ni uso del mapa reversible.
 ### N5 — Revisión del CV
 
 - `GET /api/v1/adaptaciones/{id}/revision`: JWT, `404` para adaptaciones ajenas. `200`: `{origen: "original" | "decidido", errores: [{codigo,mensaje,linea}], recomendaciones: [{codigo,mensaje,linea}], limitaciones}`. `linea` puede ser `null`. Revisa el texto enmascarado original mientras haya decisiones pendientes y el texto con cambios aprobados cuando la adaptación esté lista. `409` si los cambios aprobados son inconsistentes. Solo lectura, sin LLM ni diccionario: detecta espacios y puntuación básica, y recomienda secciones y estructura; no garantiza corrección ortográfica integral ni formato ATS.
+
+## Ofertas guardadas y ranking
+
+Rutas bajo `/api/v1` con JWT. Los recursos ajenos responden `404`.
+
+| Método y ruta | Entrada | Salida |
+| --- | --- | --- |
+| POST `/ofertas` | `{"tipo":"texto"\|"enlace","contenido"}` | Oferta, `201`. Un enlace que no se puede leer responde `422` `ENLACE_NO_LEGIBLE` y pide pegar el texto |
+| POST `/ofertas/lote` | `{"ofertas":[...]}` | `{estado: "completo"\|"parcial"\|"fallido", guardadas, total, resultados:[{indice, estado:"guardada"\|"fallida", oferta\|error}]}`. Más de 5 responde `422` `LOTE_EXCEDIDO` sin guardar ninguna |
+| GET `/ofertas`, GET `/ofertas/{id}` | | Ofertas propias |
+| DELETE `/ofertas/{id}` | | `204`; borra también sus adaptaciones |
+| POST `/ranking` | `{"cv_id","oferta_ids"}` (2 a 20) | `{preliminar: true, orden_incierto, ofertas:[{posicion, oferta_id, puesto, empresa, requisitos:[{termino, tipo, estado, evidencia}], incierta}], sin_analizar:[...]}`. `409` `CV_SIN_ANALISIS` si el CV no tiene análisis guardado |
+
+El ranking no llama a ningún modelo, no devuelve puntajes y usa los análisis
+guardados. `estado` de un requisito: `con_evidencia`, `sin_evidencia` o `por_debajo`.
+
+La lectura de enlaces admite solo `http` y `https` en los puertos 80 y 443, sin
+credenciales; exige que todas las direcciones resueltas sean públicas, conecta a la
+dirección validada, revalida hasta 3 redirecciones, limita a 10 s y 1 MB y acepta
+solo `text/html` o `text/plain`. No ejecuta JavaScript. Se probó con resolutor y
+transporte simulados, sin acceder a sitios reales.
+
+Un requisito sin mención en el CV queda indeterminado y no puntúa como cero; sigue
+apareciendo entre las brechas. El puntaje continúa oculto.
+
+## Administración: registros y métricas
+
+JWT con rol `administrador`; sin rol, `403`. No devuelven usuarios ni contenido de
+CV, ofertas, prompts o respuestas.
+
+| Método y ruta | Salida |
+| --- | --- |
+| GET `/admin/registros?limite=20` | `{ejecuciones:[{trace_id, tipo, estado, codigo_error, fecha, duracion_ms, llamadas}]}` |
+| GET `/admin/registros?trace_id=` | `{ejecucion, eventos:[{orden, intento, agente, estado, proveedor, modelo, tokens, duracion_ms}]}`; `404` si no existe |
+| GET `/admin/metricas?dias=30` | `{dias, ejecuciones:{total, por_estado, por_tipo}, duracion_ms:{muestras, media, p95}, proveedores:[{proveedor, llamadas, fallidas, como_respaldo, tokens, llamadas_con_tokens}], costo:"desconocido"}` |
+
+`media`, `p95` y `tokens` son `null` si no hay datos. Los registros anteriores a
+esta versión no tienen `orden`.
+
+Las fechas de `/admin/invitaciones` se devuelven con zona horaria.

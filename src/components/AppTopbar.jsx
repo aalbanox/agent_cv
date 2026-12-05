@@ -38,7 +38,7 @@ function MenuPostulante({ usuario, uso, cerrarMenu, salir }) {
           <span>Cuenta</span>
           <NavLink to="/mis-datos" onClick={cerrarMenu}><Icon name="shield" />Mis datos</NavLink>
           {usuario.rol === 'administrador' && (
-            <NavLink to="/admin/catalogo" onClick={cerrarMenu}><Icon name="lock" />Catálogo y plantillas</NavLink>
+            <NavLink to="/admin" onClick={cerrarMenu}><Icon name="lock" />Administración</NavLink>
           )}
         </div>
       </nav>

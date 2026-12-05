@@ -28,6 +28,7 @@ export default function Progreso() {
   const nombreArchivo = location.state?.nombreArchivo || solicitud?.nombreArchivo || solicitud?.archivoCV?.name;
   const [etapa, setEtapa] = useState(0);
   const [mensaje, setMensaje] = useState(MENSAJE_CONEXION);
+  const [aviso, setAviso] = useState('');
   const [isLoading, setIsLoading] = useState(!isComplete);
   const [storageWarning, setStorageWarning] = useState('');
   const [error, setError] = useState(null);
@@ -48,13 +49,18 @@ export default function Progreso() {
       setError(null);
       setEtapa(0);
       setMensaje(MENSAJE_CONEXION);
+      setAviso('');
 
       try {
         const result = await ejecutarOptimizacionCV({
           solicitud,
           signal: controller.signal,
-          onProgress: ({ stage, status, message: progressMessage }) => {
+          onProgress: ({ stage, status, message: progressMessage, aviso: nuevoAviso }) => {
             if (!active) return;
+            if (nuevoAviso) {
+              setAviso(nuevoAviso);
+              return;
+            }
             if (status === 'iniciando') avisarCambioDeUso();
             setEtapa(stage);
             if (progressMessage) setMensaje(progressMessage);
@@ -100,9 +106,10 @@ export default function Progreso() {
           <span className="progreso-eyebrow">{isComplete ? 'Lista para revisar' : 'Adaptación en curso'}</span>
           <h1 id="progreso-title">Preparando tu propuesta.</h1>
           <p className="progreso-intro" aria-live="polite">
-            {nombreArchivo ? `Archivo: ${nombreArchivo}. ${isComplete ? 'La propuesta está lista para revisar.' : mensaje}` : 'No hay una solicitud activa.'}
+            {nombreArchivo ? `Archivo: ${nombreArchivo}. ` : ''}{isComplete ? 'La propuesta está lista para revisar.' : mensaje}
           </p>
           {isLoading && !isComplete && mensaje === MENSAJE_CONEXION && <ServerWaitNotice />}
+          <p className="progreso-aviso" role="status">{isLoading && !isComplete ? aviso : ''}</p>
 
           <div
             className="progreso-meter"

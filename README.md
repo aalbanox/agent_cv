@@ -280,7 +280,7 @@ regeneró el informe histórico ni se hicieron nuevas llamadas externas.
 Con la propuesta abierta, el enlace «Preparar carta y entrevista» lleva a
 `/preparacion`: carta de presentación editable (requiere decidir todos los
 cambios) y práctica de entrevista con comentarios. El historial y la comparación
-de versiones están en la API; su pantalla está pendiente. Detalle en el
+de versiones se usan desde la pantalla de historial. Detalle en el
 [contrato](backend/CONTRATO_API_V1.md).
 
 ## Cambiar la clave de cifrado
@@ -345,6 +345,30 @@ otros identificadores: no es anonimización completa.
 Pendientes y responsables: [reparto final](Cronograma/REPARTO_FINAL.md) y
 [matriz de cobertura](Cronograma/MATRIZ_COBERTURA.md).
 
+## Estado al 04/12/2026
+
+Se integraron las ramas de Albano (historial, mis datos, opciones y preguntas) y
+Nuñez (carreras, plantillas, biblioteca y revisión). Las tareas de Cruz (ofertas,
+enlaces y ranking) y de Centeno (administración, métricas, registros y avisos de
+reintento) se completaron en `Valencia`. No hay migraciones nuevas.
+
+Verificado: 257 pruebas backend, 5 pruebas de frontend, lint, build y un recorrido
+en Chromium con SQLite temporal y LLM simulado por ofertas, historial, mis datos,
+administración, catálogo, biblioteca, revisión y descarga con plantilla, sin
+desbordes a 320, 390 y 1280 px. La lectura de enlaces no se probó contra sitios
+reales y el cambio de proveedor ante un cuelgue se midió con un doble a escala 1:100.
+
+Cobertura de líneas y ramas del backend: 89 % (coverage 7.18.0):
+
+```powershell
+cd backend
+python -m coverage run --branch --source=agente_cv -m pytest -q
+python -m coverage report
+```
+
+El puntaje ATS sigue oculto. La biblioteca elimina datos por reglas y puede dejar
+identificadores; la revisión de CV no usa diccionario.
+
 ## Pruebas y verificaciones
 
 Ejecuta la suite del backend desde su directorio para que los imports del módulo
@@ -363,14 +387,14 @@ npm run build
 npm run lint
 ```
 
-La suite local pasa 171 pruebas en Python 3.14;
+La suite local pasa 257 pruebas en Python 3.14;
 `docker compose config --quiet` validó la configuración Compose en una
 actualización anterior.
 El lint y el build frontend pasan. La rama de Albano registra un recorrido en
 Edge contra FastAPI y SQLite con un proveedor real. Las pruebas automatizadas
-usan dobles para el LLM. El CI del backend fallaba al aplicar migraciones en
-PostgreSQL porque la conexión exigía SSL; la dirección de prueba ahora lo
-desactiva y falta confirmarlo en una ejecución. Quedaron dos advertencias de deprecación en
+usan dobles para el LLM. El CI del backend, que incluye migraciones sobre
+PostgreSQL, volvió a pasar tras desactivar SSL en la conexión de prueba.
+Quedaron dos advertencias de deprecación en
 dependencias. La evaluación histórica registró respuestas HTTP 429 en Gemini,
 con respaldo exitoso de Groq; no valida
 estabilidad general, PostgreSQL ni despliegue. Python 3.12 sigue pendiente.
@@ -389,7 +413,8 @@ estabilidad general, PostgreSQL ni despliegue. Python 3.12 sigue pendiente.
   real. La recuperación de contraseña aún no está implementada.
 - **Administración local:** las rutas de invitaciones requieren rol administrador.
   `backend/bootstrap_admin.py` permite promover la primera cuenta registrada de
-  SQLite a administrador; no existe una pantalla de administración.
+  SQLite a administrador. La pantalla `/admin` reúne métricas, registros,
+  invitaciones, carreras y plantillas.
 - **T08 integrado desde Nuñez:** incluye carga, listado, consulta y borrado de CV,
   parser PDF/DOCX, `RegexMasker` y cifrado de originales y mapa reversible. Las
   rutas usan la identidad JWT de T05. La migración cifra archivos existentes y

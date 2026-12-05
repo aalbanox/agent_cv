@@ -9,7 +9,7 @@ import InfoPage from "./pages/InfoPage";
 import Preparacion from "./pages/Preparacion";
 import Historial from "./pages/Historial";
 import MisDatos from "./pages/MisDatos";
-import Catalogo from "./pages/Catalogo";
+import Administracion from "./pages/Administracion";
 import Biblioteca from "./pages/Biblioteca";
 import Revision from "./pages/Revision";
 import Ofertas from "./pages/Ofertas";
@@ -65,14 +65,8 @@ export default function App() {
         <Route path="/historial" element={<RutaProtegida><Historial /></RutaProtegida>} />
         <Route path="/mis-datos" element={<RutaProtegida><MisDatos /></RutaProtegida>} />
 
-        <Route
-          path="/admin/catalogo"
-          element={
-            <RutaProtegida>
-              <Catalogo />
-            </RutaProtegida>
-          }
-        />
+        <Route path="/admin" element={<RutaProtegida><Administracion /></RutaProtegida>} />
+        <Route path="/admin/catalogo" element={<Navigate to="/admin?seccion=catalogo" replace />} />
 
         <Route
           path="/biblioteca"

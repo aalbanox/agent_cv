@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -37,3 +37,9 @@ class InvitationResponse(BaseModel):
     usos_hechos: int
     vencimiento: datetime
     revocada: bool
+
+    @field_validator("vencimiento")
+    @classmethod
+    def en_utc(cls, value: datetime) -> datetime:
+        # SQLite devuelve la fecha sin zona; se guarda siempre en UTC.
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)

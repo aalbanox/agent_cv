@@ -3,6 +3,20 @@
 Todo el trabajo pendiente se hace **en paralelo**, sin fases. El estado de cada
 requisito está en [MATRIZ_COBERTURA.md](./MATRIZ_COBERTURA.md).
 
+## Estado al 04/12/2026
+
+| Bloque | Estado | Quién lo entregó |
+| --- | --- | --- |
+| C1 a C5 | Hecho | `Valencia`, con asistente de IA (no había entrega en `Cruz`) |
+| Z1 a Z5 | Hecho | `Valencia`, con asistente de IA (no había entrega en `Centeno`) |
+| N1 a N5 | Hecho e integrado | Rama `Nuñez` |
+| B1 a B5 | Hecho e integrado | Rama `albano` |
+| V1 a V5 | Hecho; recorrido en navegador repetido tras la última integración | `Valencia` |
+
+Cruz y Centeno: actualicen su rama desde `Valencia` antes de escribir código, para
+no duplicar estas tareas. Queda: revisión humana, decidir si se publica el puntaje,
+prueba con proveedores reales de lo nuevo, Docker, PostgreSQL y despliegue.
+
 ## Antes de empezar
 
 1. La base está publicada en `Valencia` y `main`.

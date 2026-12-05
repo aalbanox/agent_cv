@@ -98,8 +98,8 @@ def finalizar(
     ejecucion.adaptacion_id = adaptacion_id
     ejecucion.duracion_ms = max(0, int((time.monotonic() - inicio) * 1000))
     ejecucion.llamadas = recolector.llamadas_a_proveedor
-    for evento in recolector.eventos:
-        metricas = {"intento": evento.intento}
+    for orden, evento in enumerate(recolector.eventos, 1):
+        metricas = {"orden": orden, "intento": evento.intento}
         if evento.tokens is not None:
             metricas["tokens"] = evento.tokens
         session.add(

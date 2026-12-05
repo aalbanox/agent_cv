@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import AppTopbar from '../components/AppTopbar';
 import { solicitarCatalogo } from '../services/catalogoService';
 import './Catalogo.css';
 
@@ -56,7 +55,7 @@ function Editor({ tipo, carreras = [], onActualizado }) {
     {mensaje && <p role="status">{mensaje}</p>}
     {!carga && !error && !datos.length && <p>Todavía no hay {tipo}.</p>}
     <ul className="catalogo-lista">{datos.map(fila => <li key={fila.id}>
-      <span>{fila.nombre}{esCarrera && !fila.activa ? ' (inactiva)' : !esCarrera ? ` — ${fila.carrera}` : ''}</span>
+      <span>{fila.nombre}{esCarrera && !fila.activa ? ' (inactiva)' : !esCarrera ? ` (${fila.carrera})` : ''}</span>
       <div><button type="button" disabled={ocupado} onClick={() => editar(fila)}>Editar</button>{(!esCarrera || fila.activa) && <button type="button" disabled={ocupado} onClick={() => quitar(fila)}>{esCarrera ? 'Desactivar' : 'Eliminar'}</button>}</div>
     </li>)}</ul>
     <form onSubmit={guardar}>
@@ -78,7 +77,6 @@ function Editor({ tipo, carreras = [], onActualizado }) {
   </section>;
 }
 
-// Centeno puede reutilizar este componente en su pantalla de administración.
 export function CatalogoPanel() {
   const [carreras, setCarreras] = useState([]);
   const [error, setError] = useState('');
@@ -89,14 +87,4 @@ export function CatalogoPanel() {
     return () => control.abort();
   }, [recarga]);
   return <>{error && <p role="alert">{error}</p>}<Editor tipo="carreras" onActualizado={() => setRecarga(n => n + 1)} /><Editor tipo="plantillas" carreras={carreras} /></>;
-}
-
-export default function Catalogo() {
-  const [estado, setEstado] = useState({ carga: true });
-  useEffect(() => {
-    const control = new AbortController();
-    solicitarCatalogo('/api/v1/auth/me', 'GET', undefined, control.signal).then(u => setEstado({ admin: u.rol === 'administrador' })).catch(e => { if (e.name !== 'AbortError') setEstado({ error: e.message }); });
-    return () => control.abort();
-  }, []);
-  return <><AppTopbar /><main className="catalogo-main"><h1>Catálogo y plantillas</h1>{estado.carga ? <p role="status">Cargando permisos...</p> : estado.error ? <p role="alert">{estado.error}</p> : estado.admin ? <CatalogoPanel /> : <p role="alert">Acceso reservado a administradores.</p>}</main></>;
 }
