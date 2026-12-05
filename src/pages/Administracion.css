@@ -20,7 +20,8 @@
   font-size: 16px;
 }
 
-.admin-campo:focus-visible {
+.admin-campo:focus-visible,
+input.admin-campo:focus-within {
   outline: 2px solid var(--accent-forest);
   outline-offset: 2px;
 }
