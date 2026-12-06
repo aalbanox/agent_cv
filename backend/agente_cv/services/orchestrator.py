@@ -58,9 +58,9 @@ class Coordinacion:
     async def ejecutar(self, agente: str, funcion: Callable[[], R]) -> R:
         """Ejecuta un subagente bloqueante; solo reintenta si agotó su tiempo.
 
-        Un hilo en curso no puede interrumpirse: su resultado se descarta, se marca
-        como abandonado para que no inicie más llamadas y los clientes LLM tienen su
-        propio límite de red.
+        Un hilo en curso no puede interrumpirse. Antes de reintentar se espera a que
+        termine, de modo que dos intentos de la misma tarea no llamen al proveedor a
+        la vez. El hilo se marca como abandonado para que no inicie llamadas nuevas.
         """
         for intento in range(1, self.limites.max_intentos + 1):
             restante = self._restante()
@@ -71,7 +71,8 @@ class Coordinacion:
             abandonado = threading.Event()
             try:
                 with traza.como_agente(agente, abandonado):
-                    resultado = await asyncio.wait_for(asyncio.to_thread(funcion), plazo)
+                    trabajo = asyncio.create_task(asyncio.to_thread(funcion))
+                    resultado = await asyncio.wait_for(asyncio.shield(trabajo), plazo)
             except asyncio.CancelledError:
                 abandonado.set()
                 raise
@@ -82,6 +83,18 @@ class Coordinacion:
                 logger.warning("Tiempo agotado en %s (intento %s).", agente, intento)
                 if self._restante() <= 0:
                     raise TiempoAgotado(agente, total=True) from None
+                try:
+                    # No se puede cancelar un hilo; consumirlo evita solapar la
+                    # siguiente llamada con una que ya salió hacia el proveedor.
+                    await asyncio.wait_for(asyncio.shield(trabajo), self._restante())
+                except asyncio.CancelledError:
+                    raise
+                except TimeoutError:
+                    raise TiempoAgotado(agente, total=True) from None
+                except Exception:
+                    # El intento tardío también falló; el siguiente, si existe,
+                    # empieza solo después de que este hilo terminó.
+                    pass
                 if intento < self.limites.max_intentos:
                     traza.avisar_reintento(agente, intento + 1)
                 continue

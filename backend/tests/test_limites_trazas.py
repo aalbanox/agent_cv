@@ -1,6 +1,7 @@
 """Plazos (RN10), cupo diario (RN11), trazas (RN16), privacidad y versiones."""
 import asyncio
 import json
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -37,6 +38,32 @@ def test_subagente_lento_se_reintenta_una_vez_y_se_recupera():
     coordinacion = coordinar(timeout_subagente=0.05, timeout_total=2)
     assert asyncio.run(coordinacion.ejecutar("a", tarea)) == "ok"
     assert len(llamadas) == 2
+
+
+def test_reintento_no_se_solapa_con_el_hilo_que_agoto_el_plazo():
+    activas = 0
+    maximo = 0
+    llamadas = 0
+    bloqueo = threading.Lock()
+
+    def tarea():
+        nonlocal activas, maximo, llamadas
+        with bloqueo:
+            activas += 1
+            maximo = max(maximo, activas)
+            llamadas += 1
+            llamada = llamadas
+        try:
+            if llamada == 1:
+                time.sleep(0.05)
+        finally:
+            with bloqueo:
+                activas -= 1
+        return "ok"
+
+    coordinacion = coordinar(timeout_subagente=0.01, timeout_total=1)
+    assert asyncio.run(coordinacion.ejecutar("a", tarea)) == "ok"
+    assert llamadas == 2 and maximo == 1
 
 
 def test_plazo_por_subagente_y_total_son_errores_distintos():
