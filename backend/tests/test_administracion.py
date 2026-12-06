@@ -189,6 +189,8 @@ def test_proveedor_colgado_cambia_al_respaldo_dentro_del_plazo_y_avisa():
     adaptador = LLMAdapter(
         gemini_api_key="", groq_api_key="", client_gemini=Gemini(espera), client_groq=Groq()
     )
+    # La primera llamada de un proceso frío tarda cerca de un segundo; se calienta antes de medir.
+    adaptador.generar("x", OfertaAnalizada)
     avisos = []
     recolector = traza.RecolectorTraza(avisos.append)
     coordinacion = OrchestratorService(
